@@ -77,6 +77,8 @@ using namespace e384CommLib;
 #endif
 
 class E384COMMLIBSHARED_EXPORT MessageDispatcher {
+    friend class FrameManager;
+
 public:
     typedef struct FwUpgradeInfo { /*! Defaults to "no upgrades available" */
         bool available = false;
@@ -2333,20 +2335,6 @@ public:
      */
     ErrorCodes_t getCustomDoubles(std::vector <std::string> &customDoubles, std::vector <RangedMeasurement_t> &customDoublesRanges, std::vector <double> &customDoublesDefault);
 
-    /*********************\
-     *  Utility Methods  *
-    \*********************/
-
-    void resetCalibRShuntConductance(std::vector <uint16_t> channelIndexes, bool applyFlag);
-    void processLiquidJunctionData(RxMessage msg);
-    bool computeOffetCorrection();
-    bool computeLiquidJunction();
-    void processTemperatureData(RxMessage msg);
-    uint16_t popUint16FromRxRawBuffer();
-    uint32_t popUint32FromRxRawBuffer();
-    uint16_t readUint16FromRxRawBuffer(uint32_t n);
-    uint32_t readUint32FromRxRawBuffer(uint32_t n);
-
 protected:
     typedef struct MsgResume {
         uint16_t typeId;
@@ -2459,6 +2447,16 @@ protected:
     void updateLjVoltage(int channelIdx, int gain, std::vector <uint16_t> &channelIndexes, std::vector <Measurement_t> &voltages);
     bool updateLjRes(int channelIdx);
     bool updateLjSatRes(int channelIdx, bool posCurr);
+
+    void resetCalibRShuntConductance(std::vector <uint16_t> channelIndexes, bool applyFlag);
+    void processLiquidJunctionData(RxMessage msg);
+    bool computeOffetCorrection();
+    bool computeLiquidJunction();
+    void processTemperatureData(RxMessage msg);
+    uint16_t popUint16FromRxRawBuffer();
+    uint32_t popUint32FromRxRawBuffer();
+    uint16_t readUint16FromRxRawBuffer(uint32_t n);
+    uint32_t readUint32FromRxRawBuffer(uint32_t n);
 
     /************\
      *  Fields  *
