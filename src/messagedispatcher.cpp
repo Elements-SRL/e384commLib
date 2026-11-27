@@ -4432,12 +4432,12 @@ ErrorCodes_t MessageDispatcher::getCustomDoubles(std::vector <std::string> &cust
     return Success;
 }
 
-void MessageDispatcher::resetCalibRShuntConductance(std::vector <uint16_t> channelIndexes, bool applyFlag) {
+ErrorCodes_t MessageDispatcher::resetCalibRShuntConductance(std::vector <uint16_t> channelIndexes, bool applyFlag) {
     if (calibRShuntConductanceCoders.empty()) {
-        return;
+        return ErrorFeatureNotImplemented;
     }
     if (!allLessThan(channelIndexes, currentChannelsNum)) {
-        return;
+        return ErrorValueOutOfRange;
     }
     for (uint32_t i = 0; i < channelIndexes.size(); i++) {
         calibRShuntConductanceCoders[selectedVcCurrentRangeIdx[channelIndexes[i]]][channelIndexes[i]]->encode(0.0, txStatus);
@@ -4446,7 +4446,7 @@ void MessageDispatcher::resetCalibRShuntConductance(std::vector <uint16_t> chann
     if (applyFlag) {
         this->stackOutgoingMessage(txStatus);
     }
-    return;
+    return Success;
 }
 
 void MessageDispatcher::processLiquidJunctionData(RxMessage_t msg) {

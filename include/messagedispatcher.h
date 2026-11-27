@@ -2448,7 +2448,7 @@ protected:
     bool updateLjRes(int channelIdx);
     bool updateLjSatRes(int channelIdx, bool posCurr);
 
-    void resetCalibRShuntConductance(std::vector <uint16_t> channelIndexes, bool applyFlag);
+    ErrorCodes_t resetCalibRShuntConductance(std::vector <uint16_t> channelIndexes, bool applyFlag);
     void processLiquidJunctionData(RxMessage msg);
     bool computeOffetCorrection();
     bool computeLiquidJunction();
