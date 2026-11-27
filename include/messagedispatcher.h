@@ -6,6 +6,7 @@
 #endif
 
 #include <string>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <condition_variable>
@@ -2516,7 +2517,8 @@ protected:
     uint16_t txDataWords;
     uint16_t txMaxWords;
     uint16_t txMaxRegs;
-    CommandStatus * txStatus; /*!< Status of the words written */
+    std::unique_ptr <CommandStatus> txStatusOwner; /*!< Status of the words written, owned by the dispatcher */
+    CommandStatus * const txStatus; /*!< Non-owning alias of txStatusOwner, the pointer the coders encode into */
 
     std::vector <uint16_t> rxWordOffsets;
     std::vector <uint16_t> rxWordLengths;

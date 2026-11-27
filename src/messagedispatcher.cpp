@@ -24,9 +24,9 @@ static std::list <MessageDispatcher *> connectedDevices;
 \*****************/
 
 MessageDispatcher::MessageDispatcher(std::string deviceId) :
+    txStatusOwner(std::make_unique <CommandStatus> ()),
+    txStatus(txStatusOwner.get()),
     deviceId(deviceId) {
-
-    txStatus = new CommandStatus();
 
     /*! Initialize rx word offsets and lengths with default values */
     rxWordOffsets.resize(RxMessageNum);
