@@ -1144,6 +1144,26 @@ public:
      */
     virtual ErrorCodes_t setStateArrayState(int stateIdx, Measurement_t voltage, bool timeoutStateFlag, Measurement_t timeout, int timeoutState, Measurement_t minTriggerValue, Measurement_t maxTriggerValue, int triggerState, bool triggerFlag, bool deltaFlag);
 
+    /*! \brief Sets a state array new state.
+     *  \deprecated Misspelled name kept for backward compatibility, use setStateArrayState instead.
+     *
+     * \param stateIdx [in] Index of the state.
+     * \param voltage [in] Voltage to be applied.
+     * \param timeoutStateFlag [in] True if the state can be left after a timeout condition; false otherwise.
+     * \param timeout [in] Time to leave a timeout state.
+     * \param timeoutState [in] New state after timeout.
+     * \param minTriggerValue [in] Lower threshold for a trigger state.
+     * \param maxTriggerValue [in] Upper threshold for a trigger state.
+     * \param triggerState [in] New state after trigger.
+     * \param triggerFlag [in] True if the state can be left after a trigger condition; false otherwise.
+     * \param deltaFlag [in] True if the trigger thresholds are referred to the baseline; False if they are absolute values.
+     * \return Error code.
+     */
+    [[deprecated("use setStateArrayState")]]
+    ErrorCodes_t setSateArrayState(int stateIdx, Measurement_t voltage, bool timeoutStateFlag, Measurement_t timeout, int timeoutState, Measurement_t minTriggerValue, Measurement_t maxTriggerValue, int triggerState, bool triggerFlag, bool deltaFlag) {
+        return this->setStateArrayState(stateIdx, voltage, timeoutStateFlag, timeout, timeoutState, minTriggerValue, maxTriggerValue, triggerState, triggerFlag, deltaFlag);
+    }
+
     /*! \brief Enable state arrays for a given channel
      *
      * \param chIdx [in] Index of the channel.
