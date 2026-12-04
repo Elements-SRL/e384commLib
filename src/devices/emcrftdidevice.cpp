@@ -33,6 +33,7 @@ static const std::vector <std::vector <uint32_t> > deviceTupleMapping = {
     {DeviceVersionSuperDuck, DeviceSubversionSuperDuckPcbV01, 1, DeviceSuperDuck_PCBV012},                              //  17,  1,  1 : SuperDuck. */
     {DeviceVersionSuperDuck, DeviceSubversionSuperDuckPcbV01, 4, DeviceSuperDuck_PCBV012},                              //  17,  1,  4 : SuperDuck. */
     {DeviceVersionSuperDuck, DeviceSubversionSuperDuckPcbV02, 4, DeviceSuperDuck_PCBV012},                              //  17,  2,  4 : SuperDuck. */
+    {DeviceVersionDemo, DeviceSubversionFakeFtdi, 1, DeviceFakeFtdi},                                                   //  253, 4,  1 : FTDI fake device. */
 };
 
 EmcrFtdiDevice::EmcrFtdiDevice(std::string deviceId) :
@@ -88,69 +89,19 @@ ErrorCodes_t EmcrFtdiDevice::detectDevices(
 }
 
 ErrorCodes_t EmcrFtdiDevice::getDeviceInfo(std::string deviceId, unsigned int &deviceVersion, unsigned int &deviceSubVersion, unsigned int &fwMajor, unsigned int &fwMinor, unsigned int &fwPatch) {
-    static std::unordered_map <std::string, unsigned int> deviceVersionCache;
-    static std::unordered_map <std::string, unsigned int> deviceSubVersionCache;
-    static std::unordered_map <std::string, unsigned int> fwVersionCache;
+    DeviceTuple_t tuple = EmcrFtdiDevice::getTuple(deviceId);
 
-    auto it = deviceVersionCache.find(deviceId);
-    if (it != deviceVersionCache.end()) {
-        deviceVersion = deviceVersionCache[deviceId];
-        deviceSubVersion = deviceSubVersionCache[deviceId];
-        fwMajor = fwVersionCache[deviceId];
-        fwMinor = 0;
-        fwPatch = 0;
-        return Success;
-    }
-
-    DeviceTuple_t tuple;
-    if (deviceId == EMF_FTDI_LIB_TEST_FAKE_ID) {
-        /*! No EEPROM to read */
-        tuple.version = DeviceVersionSuperDuck;
-        tuple.subversion = DeviceSubversionSuperDuckPcbV01;
-        tuple.fwVersion = 254;
-    }
-    else {
-        FtdiEepromId_t ftdiEepromId = FtdiEeprom::getFtdiEepromId(deviceId);
-        switch (ftdiEepromId) {
-        case FtdiEepromId56:
-            tuple = FtdiEeprom56(deviceId).getDeviceTuple();
-            break;
-
-        case FtdiEepromIdDemo:
-            tuple = FtdiEepromDemo(deviceId).getDeviceTuple();
-            break;
-        }
-    }
     deviceVersion = tuple.version;
     deviceSubVersion = tuple.subversion;
     fwMajor = tuple.fwVersion;
     fwMinor = 0;
     fwPatch = 0;
 
-    deviceVersionCache[deviceId] = deviceVersion;
-    deviceSubVersionCache[deviceId] = deviceSubVersion;
-    fwVersionCache[deviceId] = fwMajor;
-
     return Success;
 }
 
 ErrorCodes_t EmcrFtdiDevice::getDeviceType(std::string deviceId, DeviceTypes_t &type) {
-    if (deviceId == EMF_FTDI_LIB_TEST_FAKE_ID) {
-        type = DeviceFtdiLibLoadTestFake;
-        return Success;
-    }
-
-    FtdiEepromId_t ftdiEepromId = FtdiEeprom::getFtdiEepromId(deviceId);
-    DeviceTuple_t tuple;
-    switch (ftdiEepromId) {
-    case FtdiEepromId56:
-        tuple = FtdiEeprom56(deviceId).getDeviceTuple();
-        break;
-
-    case FtdiEepromIdDemo:
-        tuple = FtdiEepromDemo(deviceId).getDeviceTuple();
-        break;
-    }
+    DeviceTuple_t tuple = EmcrFtdiDevice::getTuple(deviceId);
 
     bool deviceFound = false;
     for (unsigned int mappingIdx = 0; mappingIdx < deviceTupleMapping.size(); mappingIdx++) {
@@ -392,6 +343,28 @@ ErrorCodes_t EmcrFtdiDevice::readCalibrationEeprom(std::vector <uint32_t> &value
 
 ErrorCodes_t EmcrFtdiDevice::getDeviceInfo(unsigned int &deviceVersion, unsigned int &deviceSubVersion, unsigned int &fwMajor, unsigned int &fwMinor, unsigned int &fwPatch) {
     return EmcrFtdiDevice::getDeviceInfo(deviceId, deviceVersion, deviceSubVersion, fwMajor, fwMinor, fwPatch);
+}
+
+DeviceTuple_t EmcrFtdiDevice::getTuple(std::string deviceId) {
+    static std::unordered_map <std::string, DeviceTuple_t> tupleCache;
+
+    DeviceTuple_t tuple;
+    auto it = tupleCache.find(deviceId);
+    if (it != tupleCache.end()) {
+        return tupleCache[deviceId];
+    }
+    FtdiEepromId_t ftdiEepromId = FtdiEeprom::getFtdiEepromId(deviceId);
+    switch (ftdiEepromId) {
+    case FtdiEepromId56:
+        tuple = FtdiEeprom56(deviceId).getDeviceTuple();
+        break;
+
+    case FtdiEepromIdDemo:
+        tuple = FtdiEepromDemo(deviceId).getDeviceTuple();
+        break;
+    }
+    tupleCache[deviceId] = tuple;
+    return tuple;
 }
 
 ErrorCodes_t EmcrFtdiDevice::startCommunication(std::string) {

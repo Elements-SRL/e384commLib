@@ -8,7 +8,6 @@
 #define EMF_ZAP_PULSE_TRIGGER_IN_BIT 1
 #define EMF_TX_TRIGGER_BUFFER_SIZE 5 // header, type, length = 1, payload[2]
 #define EMF_MAX_WRITE_TRIES 3
-#define EMF_FTDI_LIB_TEST_FAKE_ID "DEMO_FTDI_LibLoadTest" /*!< Fake device listed with e384_DEMO.pls, tests only the loading of the FTDI libraries */
 
 #include "messagedispatcher.h"
 #include "ftdicalibrationeeprom.h"
@@ -47,6 +46,7 @@ protected:
      *  Methods  *
     \*************/
 
+    static DeviceTuple_t getTuple(std::string deviceId);
     virtual ErrorCodes_t startCommunication(std::string fwPath) override;
     virtual ErrorCodes_t stopCommunication() override;
     virtual void initializeCalibration() override;
