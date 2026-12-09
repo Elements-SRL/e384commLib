@@ -26,6 +26,7 @@ public:
 
     typedef enum {
         DeviceVersion10MHz = 0x0B,
+        DeviceVersionDemo = 0xFD,
         DeviceVersionUndefined = 0xFF
     } DeviceVersion_t;
 
@@ -33,7 +34,10 @@ public:
         /*! Subversions used for version = 0x0B */
         DeviceSubversionUDB_PCBV02 = 0x01,
         DeviceSubversionUDB_PCBV03 = 0x02,
-        DeviceSubversionUDB_FAKE = 0xFE,
+
+        /*! Subversions used for version = 0xFD */
+        DeviceSubversionCyUsbFake = 0x01,
+        DeviceSubversionUDB_FAKE = 0x02,
 
         /*! Subversions used for Version = 0xFF */
         DeviceSubversionUndefined = 0xFF
@@ -116,7 +120,7 @@ private:
      *  Methods  *
     \*************/
 
-    static DeviceTuple_t getDeviceTuple(uint32_t deviceIdx);
+    static DeviceTuple_t getDeviceTuple(std::string deviceId);
     bool writeRegisters();
     bool activateTriggerIn(int address, int bit);
     bool writeToBulkOut(uint32_t * buffer);

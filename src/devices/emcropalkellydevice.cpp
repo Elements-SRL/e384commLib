@@ -229,7 +229,7 @@ ErrorCodes_t EmcrOpalKellyDevice::detectDevices(
 }
 
 ErrorCodes_t EmcrOpalKellyDevice::getDeviceInfo(std::string deviceId, unsigned int &deviceVersion, unsigned int &deviceSubVersion, unsigned int &fwMajor, unsigned int &fwMinor, unsigned int &fwPatch, std::vector <uint8_t> &userInfo) {
-    OkProgrammer::InfoStruct_t tuple = EmcrOpalKellyDevice::getTuple(deviceId);
+    OkProgrammer::InfoStruct_t tuple = EmcrOpalKellyDevice::getDeviceTuple(deviceId);
 
     deviceVersion = tuple.deviceVersion;
     deviceSubVersion = tuple.deviceSubVersion;
@@ -744,7 +744,7 @@ bool EmcrOpalKellyDevice::isDeviceConnected() {
     return !(okManager->isDeviceRemoved());
 }
 
-OkProgrammer::InfoStruct_t EmcrOpalKellyDevice::getTuple(std::string deviceId) {
+OkProgrammer::InfoStruct_t EmcrOpalKellyDevice::getDeviceTuple(std::string deviceId) {
     static std::unordered_map <std::string, OkProgrammer::InfoStruct_t> tupleCache;
 
     OkProgrammer::InfoStruct_t tuple;
@@ -811,10 +811,12 @@ OkProgrammer::InfoStruct_t EmcrOpalKellyDevice::getTuple(std::string deviceId) {
             tuple.fpgaFwVersion.patch = 0;
             tuple.userInfo.clear();
         }
-        OkProgrammer * programmer = new OkProgrammer;
-        programmer->connect(deviceId, true);
-        programmer->getDeviceInfo(tuple);
-        programmer->connect(deviceId, false);
+        else {
+            OkProgrammer * programmer = new OkProgrammer;
+            programmer->connect(deviceId, true);
+            programmer->getDeviceInfo(tuple);
+            programmer->connect(deviceId, false);
+        }
     }
 
     tupleCache[deviceId] = tuple;

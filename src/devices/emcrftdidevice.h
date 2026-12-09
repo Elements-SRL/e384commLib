@@ -46,7 +46,7 @@ protected:
      *  Methods  *
     \*************/
 
-    static DeviceTuple_t getTuple(std::string deviceId);
+    static DeviceTuple_t getDeviceTuple(std::string deviceId);
     virtual ErrorCodes_t startCommunication(std::string fwPath) override;
     virtual ErrorCodes_t stopCommunication() override;
     virtual void initializeCalibration() override;

@@ -182,7 +182,7 @@ protected:
      *  Methods  *
     \*************/
 
-    static OkProgrammer::InfoStruct_t getTuple(std::string deviceId);
+    static OkProgrammer::InfoStruct_t getDeviceTuple(std::string deviceId);
     static int32_t getDeviceIndex(std::string serial);
     static std::string getDeviceSerial(uint32_t index);
     static bool getDeviceCount(int &numDevs);

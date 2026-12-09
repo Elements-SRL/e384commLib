@@ -33,7 +33,7 @@ static const std::vector <std::vector <uint32_t> > deviceTupleMapping = {
     {DeviceVersionSuperDuck, DeviceSubversionSuperDuckPcbV01, 1, DeviceSuperDuck_PCBV012},                              //  17,  1,  1 : SuperDuck. */
     {DeviceVersionSuperDuck, DeviceSubversionSuperDuckPcbV01, 4, DeviceSuperDuck_PCBV012},                              //  17,  1,  4 : SuperDuck. */
     {DeviceVersionSuperDuck, DeviceSubversionSuperDuckPcbV02, 4, DeviceSuperDuck_PCBV012},                              //  17,  2,  4 : SuperDuck. */
-    {DeviceVersionDemo, DeviceSubversionFakeFtdi, 1, DeviceFakeFtdi},                                                   //  253, 4,  1 : FTDI fake device. */
+    {DeviceVersionDemo, DeviceSubversionFakeFtdi, 1, DeviceFtdiLibLoadTestFake},                                        //  253, 4,  1 : FTDI fake device. */
 };
 
 EmcrFtdiDevice::EmcrFtdiDevice(std::string deviceId) :
@@ -89,7 +89,7 @@ ErrorCodes_t EmcrFtdiDevice::detectDevices(
 }
 
 ErrorCodes_t EmcrFtdiDevice::getDeviceInfo(std::string deviceId, unsigned int &deviceVersion, unsigned int &deviceSubVersion, unsigned int &fwMajor, unsigned int &fwMinor, unsigned int &fwPatch) {
-    DeviceTuple_t tuple = EmcrFtdiDevice::getTuple(deviceId);
+    DeviceTuple_t tuple = EmcrFtdiDevice::getDeviceTuple(deviceId);
 
     deviceVersion = tuple.version;
     deviceSubVersion = tuple.subversion;
@@ -101,7 +101,7 @@ ErrorCodes_t EmcrFtdiDevice::getDeviceInfo(std::string deviceId, unsigned int &d
 }
 
 ErrorCodes_t EmcrFtdiDevice::getDeviceType(std::string deviceId, DeviceTypes_t &type) {
-    DeviceTuple_t tuple = EmcrFtdiDevice::getTuple(deviceId);
+    DeviceTuple_t tuple = EmcrFtdiDevice::getDeviceTuple(deviceId);
 
     bool deviceFound = false;
     for (unsigned int mappingIdx = 0; mappingIdx < deviceTupleMapping.size(); mappingIdx++) {
@@ -344,7 +344,7 @@ ErrorCodes_t EmcrFtdiDevice::getDeviceInfo(unsigned int &deviceVersion, unsigned
     return EmcrFtdiDevice::getDeviceInfo(deviceId, deviceVersion, deviceSubVersion, fwMajor, fwMinor, fwPatch);
 }
 
-DeviceTuple_t EmcrFtdiDevice::getTuple(std::string deviceId) {
+DeviceTuple_t EmcrFtdiDevice::getDeviceTuple(std::string deviceId) {
     static std::unordered_map <std::string, DeviceTuple_t> tupleCache;
 
     DeviceTuple_t tuple;

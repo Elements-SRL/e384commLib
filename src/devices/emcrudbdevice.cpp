@@ -22,7 +22,8 @@ static const std::vector <std::vector <uint32_t> > deviceTupleMapping = {
     {EmcrUdbDevice::DeviceVersion10MHz, EmcrUdbDevice::DeviceSubversionUDB_PCBV02, 8, Device10MHzOld},                  //   11,  1,  8 : UDB V02
     {EmcrUdbDevice::DeviceVersion10MHz, EmcrUdbDevice::DeviceSubversionUDB_PCBV02, 9, Device10MHzV01},                  //   11,  1,  9 : UDB V02
     {EmcrUdbDevice::DeviceVersion10MHz, EmcrUdbDevice::DeviceSubversionUDB_PCBV02,11, Device10MHzV01},                  //   11,  1, 11 : UDB V02
-    {EmcrUdbDevice::DeviceVersion10MHz, EmcrUdbDevice::DeviceSubversionUDB_FAKE, 254, Device10MHzFake}                  //   11,254,254 : UDB FAKE
+    {EmcrUdbDevice::DeviceVersionDemo, EmcrUdbDevice::DeviceSubversionCyUsbFake, 1, DeviceCyUsbLibLoadTestFake},        //  253,  1,  1 : UDB FAKE
+    {EmcrUdbDevice::DeviceVersionDemo, EmcrUdbDevice::DeviceSubversionUDB_FAKE, 1, Device10MHzFake}                     //  253,  2,  1 : UDB FAKE
 };
 
 static std::unordered_map <DeviceTypes_t, MessageDispatcher::FwUpgradeInfo_t> fwUpgradeInfo = {
@@ -85,59 +86,23 @@ ErrorCodes_t EmcrUdbDevice::detectDevices(
 }
 
 ErrorCodes_t EmcrUdbDevice::getDeviceInfo(std::string deviceId, unsigned int &deviceVersion, unsigned int &deviceSubVersion, unsigned int &fwMajor, unsigned int &fwMinor, unsigned int &fwPatch) {
-    static std::unordered_map <std::string, unsigned int> deviceVersionCache;
-    static std::unordered_map <std::string, unsigned int> deviceSubVersionCache;
-    static std::unordered_map <std::string, unsigned int> fwVersionCache;
+    DeviceTuple_t tuple = getDeviceTuple(deviceId);
 
-    auto it = deviceVersionCache.find(deviceId);
-    if (it != deviceVersionCache.end()) {
-        deviceVersion = deviceVersionCache[deviceId];
-        deviceSubVersion = deviceSubVersionCache[deviceId];
-        fwMajor = fwVersionCache[deviceId];
-        fwMinor = 0;
-        fwPatch = 0;
-        return Success;
-    }
+    deviceVersion = tuple.version;
+    deviceSubVersion = tuple.subversion;
+    fwMajor = tuple.fwVersion;
+    fwMinor = 0;
+    fwPatch = 0;
 
-    if (deviceId.starts_with("DEMO")) {
-        deviceVersion = DeviceVersion10MHz;
-        deviceSubVersion = DeviceSubversionUDB_FAKE;
-        fwMajor = 254;
-        fwMinor = 0;
-        fwPatch = 0;
+    if (deviceSubVersion == DeviceVersionUndefined) {
+        return ErrorDeviceTypeNotRecognized;
     }
-    else {
-        DeviceTuple_t tuple = getDeviceTuple(UdbUtils::getDeviceIndex(deviceId));
-        deviceVersion = tuple.version;
-        deviceSubVersion = tuple.subversion;
-        fwMajor = tuple.fwVersion;
-        fwMinor = 0;
-        fwPatch = 0;
-    }
-
-    deviceVersionCache[deviceId] = deviceVersion;
-    deviceSubVersionCache[deviceId] = deviceSubVersion;
-    fwVersionCache[deviceId] = fwMajor;
 
     return Success;
 }
 
 ErrorCodes_t EmcrUdbDevice::getDeviceType(std::string deviceId, DeviceTypes_t &type) {
-    /*! Checked before the "DEMO" prefix below, which would map it to Device10MHzFake */
-    if (deviceId == UDB_CYUSB_LIB_TEST_FAKE_ID) {
-        type = DeviceCyUsbLibLoadTestFake;
-        return Success;
-    }
-
-    DeviceTuple_t tuple;
-    if (deviceId.starts_with("DEMO")) {
-        tuple.version = DeviceVersion10MHz;
-        tuple.subversion = DeviceSubversionUDB_FAKE;
-        tuple.fwVersion = 254;
-    }
-    else {
-        tuple = getDeviceTuple(UdbUtils::getDeviceIndex(deviceId));
-    }
+    DeviceTuple_t tuple = getDeviceTuple(deviceId);
 
     bool deviceFound = false;
     for (unsigned int mappingIdx = 0; mappingIdx < deviceTupleMapping.size(); mappingIdx++) {
@@ -150,10 +115,11 @@ ErrorCodes_t EmcrUdbDevice::getDeviceType(std::string deviceId, DeviceTypes_t &t
         }
     }
 
-    if (!deviceFound) {
-        return ErrorDeviceTypeNotRecognized;
+    if (deviceFound) {
+        return Success;
     }
-    return Success;
+
+    return ErrorDeviceTypeNotRecognized;
 }
 
 ErrorCodes_t EmcrUdbDevice::getUpgradeInfo(DeviceTypes_t type, FwUpgradeInfo_t &info) {
@@ -777,28 +743,51 @@ void EmcrUdbDevice::deinitializeMemory() {
     MessageDispatcher::deinitializeMemory();
 }
 
-EmcrUdbDevice::DeviceTuple_t EmcrUdbDevice::getDeviceTuple(uint32_t deviceIdx) {
+EmcrUdbDevice::DeviceTuple_t EmcrUdbDevice::getDeviceTuple(std::string deviceId) {
+    static std::unordered_map <std::string, DeviceTuple_t> tupleCache;
+
     DeviceTuple_t tuple;
-    if (!CyUsbWrapper::load()) {
+    auto it = tupleCache.find(deviceId);
+    if (it != tupleCache.end()) {
+        return tupleCache[deviceId];
+    }
+
+    if (deviceId == UDB_CYUSB_LIB_TEST_FAKE_ID) {
+        tuple.version = DeviceVersionDemo;
+        tuple.subversion = DeviceSubversionCyUsbFake;
+        tuple.fwVersion = 1;
+    }
+    else if (deviceId == "DEMO_10MHz") {
+        tuple.version = DeviceVersionDemo;
+        tuple.subversion = DeviceSubversionUDB_FAKE;
+        tuple.fwVersion = 1;
+    }
+    else {
+        uint32_t deviceIdx = UdbUtils::getDeviceIndex(deviceId);
         /*! Without e384_cyusb.dll the tuple stays undefined: the device is not recognized */
-        return tuple;
-    }
-
-    /*! cyw_open fails if deviceIdx is not a connected device (e.g. -1 from getDeviceIndex) */
-    cyw_device * tempDev = nullptr;
-    if (CyUsbWrapper::open(deviceIdx, &tempDev) == CYW_OK) {
-        long ctrlen = 4;
-
-        unsigned char		buffer[4];
-
-        if (CyUsbWrapper::vendorRequest(tempDev, CYW_DIR_FROM_DEVICE, CYP_CMD_GET_TUPLE, 0, 0, buffer, &ctrlen) == CYW_OK) {
-            tuple.version = (DeviceVersion_t)buffer[0];
-            tuple.subversion = (DeviceSubversion_t)buffer[1];
-            tuple.fwVersion = buffer[2];
+        if (!CyUsbWrapper::load()) {
+            tuple.version = DeviceVersionUndefined;
+            tuple.subversion = DeviceSubversionUndefined;
+            tuple.fwVersion = 1;
         }
+        else {
+            /*! cyw_open fails if deviceIdx is not a connected device (e.g. -1 from getDeviceIndex) */
+            cyw_device * tempDev = nullptr;
+            if (CyUsbWrapper::open(deviceIdx, &tempDev) == CYW_OK) {
+                long ctrlen = 4;
+                unsigned char buffer[4];
 
-        CyUsbWrapper::close(tempDev);
+                if (CyUsbWrapper::vendorRequest(tempDev, CYW_DIR_FROM_DEVICE, CYP_CMD_GET_TUPLE, 0, 0, buffer, &ctrlen) == CYW_OK) {
+                    tuple.version = (DeviceVersion_t)buffer[0];
+                    tuple.subversion = (DeviceSubversion_t)buffer[1];
+                    tuple.fwVersion = buffer[2];
+                }
+
+                CyUsbWrapper::close(tempDev);
+            }
+        }
     }
+    tupleCache[deviceId] = tuple;
     return tuple;
 }
 
