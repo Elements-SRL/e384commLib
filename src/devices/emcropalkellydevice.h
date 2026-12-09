@@ -43,6 +43,7 @@
 #include <memory>
 
 #include "okFrontPanelDLL.h"
+#include "okprogrammer.h"
 
 #include "messagedispatcher.h"
 #include "utils.h"
@@ -77,6 +78,7 @@ public:
         DeviceVersion10MHz = 0x0B,
         DeviceVersion192Blm = 0x0D,
         DeviceVersion384Patch = 0x0F,
+        DeviceVersionDemo = 0xFD,
         DeviceVersionPrototype = 0xFE,
         DeviceVersionUndefined = 0xFF
     } DeviceVersion_t;
@@ -110,7 +112,6 @@ public:
         DeviceSubversion24x10MHz_EL05c3_PCBV02 = 0x12,
         DeviceSubversion24x10MHz_EL05c4_PCBV02 = 0x13,
         DeviceSubversion24x10MHz_EL05c2_PCBV02 = 0x14,
-        DeviceSubversionOk_FAKE = 0xFE,
 
         /*! Subversions used for version = 0x0D */
         DeviceSubversion192Blm_EL03c_MB02Mez03 = 0x01,
@@ -129,6 +130,14 @@ public:
         DeviceSubversion16Patch_EL07e_DigitalTester_PCBV01 = 0x05,
         DeviceSubversion16Patch_EL07e_DigitalTester_PCBV01b = 0x06,
         DeviceSubversion384Patch_EL07e_MB03Mez05An05 = 0x07,
+
+        /*! Subversions used for version = 0xFD */
+        DeviceSubversionFakeOky = 0x01,
+        DeviceSubversionFake384Ssn = 0x02,
+        DeviceSubversionFake384Patch = 0x03,
+        DeviceSubversionFakeTbEl07 = 0x04,
+        DeviceSubversionFake4x10MHz = 0x05,
+        DeviceSubversionFake2x10MHz = 0x06,
 
         /*! Subversions used for version = 0xFE */
         DeviceSubversion2x10MHz_FET_PCBV01 = 0x19,
@@ -173,6 +182,7 @@ protected:
      *  Methods  *
     \*************/
 
+    static OkProgrammer::InfoStruct_t getTuple(std::string deviceId);
     static int32_t getDeviceIndex(std::string serial);
     static std::string getDeviceSerial(uint32_t index);
     static bool getDeviceCount(int &numDevs);

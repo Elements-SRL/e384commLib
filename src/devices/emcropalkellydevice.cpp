@@ -1,6 +1,5 @@
 #include "emcropalkellydevice.h"
 
-#include "okprogrammer.h"
 #include "okfrontpanelwrapper.h"
 #include "speed_test.h"
 
@@ -142,16 +141,12 @@ static const std::vector <std::vector <uint32_t> > deviceTupleMapping = {
     {EmcrOpalKellyDevice::DeviceVersionPrototype, EmcrOpalKellyDevice::DeviceSubversion2x10MHz_FET_PCBV01, 1, Device2x10MHz_FET},                                           //  254, 25,  1 : 2x10MHz with controllable reference voltages
     {EmcrOpalKellyDevice::DeviceVersionPrototype, EmcrOpalKellyDevice::DeviceSubversion2x10MHz_FET_PCBV02, 1, Device2x10MHz_FET},                                           //  254, 26,  1 : 2x10MHz with controllable reference voltages
     {EmcrOpalKellyDevice::DeviceVersionPrototype, EmcrOpalKellyDevice::DeviceSubversion4x10MHz_PCBV02_FEStim_CH12, 1, Device4x10MHz_PCBV02_FEStim_CH12},                    //  254, 29,  1 : 4x10MHz with stimulus from front end on channels 1 and 2
-};
-
-static std::unordered_map <std::string, DeviceTypes_t> deviceIdMapping = {
-    {"233600161X", Device4x10MHz_PCBV03},
-    {"224800130X", Device4x10MHz_QuadAnalog_PCBV01},
-    {"DEMO_384_SSN", Device384Fake},
-    {"DEMO_384_Patch", Device384FakePatchClamp},
-    {"DEMO_TB_EL07cd", DeviceTbEl07cdFake},
-    {"DEMO_4x10MHz", Device4x10MHzFake},
-    {"DEMO_2x10MHz", Device2x10MHzFake}
+    {EmcrOpalKellyDevice::DeviceVersionDemo, EmcrOpalKellyDevice::DeviceSubversionFakeOky, 1, DeviceOkLibLoadTestFake},
+    {EmcrOpalKellyDevice::DeviceVersionDemo, EmcrOpalKellyDevice::DeviceSubversionFake384Ssn, 1, Device384Fake},
+    {EmcrOpalKellyDevice::DeviceVersionDemo, EmcrOpalKellyDevice::DeviceSubversionFake384Patch, 1, Device384FakePatchClamp},
+    {EmcrOpalKellyDevice::DeviceVersionDemo, EmcrOpalKellyDevice::DeviceSubversionFakeTbEl07, 1, DeviceTbEl07cdFake},
+    {EmcrOpalKellyDevice::DeviceVersionDemo, EmcrOpalKellyDevice::DeviceSubversionFake4x10MHz, 1, Device4x10MHzFake},
+    {EmcrOpalKellyDevice::DeviceVersionDemo, EmcrOpalKellyDevice::DeviceSubversionFake2x10MHz, 1, Device2x10MHzFake},
 };
 
 static OpalKellyDeviceManager * okManager = nullptr;
@@ -234,68 +229,23 @@ ErrorCodes_t EmcrOpalKellyDevice::detectDevices(
 }
 
 ErrorCodes_t EmcrOpalKellyDevice::getDeviceInfo(std::string deviceId, unsigned int &deviceVersion, unsigned int &deviceSubVersion, unsigned int &fwMajor, unsigned int &fwMinor, unsigned int &fwPatch, std::vector <uint8_t> &userInfo) {
-    static std::unordered_map <std::string, unsigned int> deviceVersionCache;
-    static std::unordered_map <std::string, unsigned int> deviceSubVersionCache;
-    static std::unordered_map <std::string, unsigned int> fwMajorCache;
-    static std::unordered_map <std::string, unsigned int> fwMinorCache;
-    static std::unordered_map <std::string, unsigned int> fwPatchCache;
-    static std::unordered_map <std::string, std::vector <uint8_t>> userInfoCache;
+    OkProgrammer::InfoStruct_t tuple = EmcrOpalKellyDevice::getTuple(deviceId);
 
-    auto it = deviceVersionCache.find(deviceId);
-    if (it != deviceVersionCache.end()) {
-        deviceVersion = deviceVersionCache[deviceId];
-        deviceSubVersion = deviceSubVersionCache[deviceId];
-        fwMajor = fwMajorCache[deviceId];
-        fwMinor = fwMinorCache[deviceId];
-        fwPatch = fwPatchCache[deviceId];
-        userInfo = userInfoCache[deviceId];
-        return Success;
+    deviceVersion = tuple.deviceVersion;
+    deviceSubVersion = tuple.deviceSubVersion;
+    fwMajor = tuple.fpgaFwVersion.major;
+    fwMinor = tuple.fpgaFwVersion.minor;
+    fwPatch = tuple.fpgaFwVersion.patch;
+    userInfo = tuple.userInfo;
+
+    if (deviceSubVersion == DeviceVersionUndefined) {
+        return ErrorDeviceTypeNotRecognized;
     }
-
-    if (deviceId.starts_with("DEMO")) {
-        deviceVersion = DeviceVersion10MHz;
-        deviceSubVersion = DeviceSubversionOk_FAKE;
-        fwMajor = 254;
-        fwMinor = 0;
-        fwPatch = 0;
-        userInfo.clear();
-    }
-    else {
-        /*! OkProgrammer contains an okCFrontPanel: the DLL must be loaded before creating it */
-        if (!OkFrontPanelWrapper::load()) {
-            return ErrorOkDriverNotFound;
-        }
-        OkProgrammer * programmer = new OkProgrammer;
-        OkProgrammer::InfoStruct_t info;
-        programmer->connect(deviceId, true);
-        programmer->getDeviceInfo(info);
-        programmer->connect(deviceId, false);
-
-        deviceVersion = info.deviceVersion;
-        deviceSubVersion = info.deviceSubVersion;
-        fwMajor = info.fpgaFwVersion.major;
-        fwMinor = info.fpgaFwVersion.minor;
-        fwPatch = info.fpgaFwVersion.patch;
-        userInfo = info.userInfo;
-    }
-
-    deviceVersionCache[deviceId] = deviceVersion;
-    deviceSubVersionCache[deviceId] = deviceSubVersion;
-    fwMajorCache[deviceId] = fwMajor;
-    fwMinorCache[deviceId] = fwMinor;
-    fwPatchCache[deviceId] = fwPatch;
-    userInfoCache[deviceId] = userInfo;
 
     return Success;
 }
 
 ErrorCodes_t EmcrOpalKellyDevice::getDeviceType(std::string deviceId, DeviceTypes_t &type) {
-    /*! Checked before getDeviceInfo, which would treat it as any other "DEMO" device */
-    if (deviceId == OKY_LIB_TEST_FAKE_ID) {
-        type = DeviceOkLibLoadTestFake;
-        return Success;
-    }
-
     unsigned int deviceVersion;
     unsigned int deviceSubVersion;
     unsigned int fwMajor;
@@ -323,11 +273,7 @@ ErrorCodes_t EmcrOpalKellyDevice::getDeviceType(std::string deviceId, DeviceType
         return Success;
     }
 
-    if (deviceIdMapping.count(deviceId) == 0) {
-        return ErrorDeviceTypeNotRecognized;
-    }
-    type = deviceIdMapping[deviceId];
-    return Success;
+    return ErrorDeviceTypeNotRecognized;
 }
 
 ErrorCodes_t EmcrOpalKellyDevice::getUserInfo(std::string deviceId, std::vector <uint8_t> &info) {
@@ -796,6 +742,83 @@ bool EmcrOpalKellyDevice::isDeviceConnected() {
         return false;
     }
     return !(okManager->isDeviceRemoved());
+}
+
+OkProgrammer::InfoStruct_t EmcrOpalKellyDevice::getTuple(std::string deviceId) {
+    static std::unordered_map <std::string, OkProgrammer::InfoStruct_t> tupleCache;
+
+    OkProgrammer::InfoStruct_t tuple;
+    auto it = tupleCache.find(deviceId);
+    if (it != tupleCache.end()) {
+        return tupleCache[deviceId];
+    }
+
+    if (deviceId == OKY_LIB_TEST_FAKE_ID) {
+        tuple.deviceVersion = DeviceVersionDemo;
+        tuple.deviceSubVersion = DeviceSubversionFakeOky;
+        tuple.fpgaFwVersion.major = 1;
+        tuple.fpgaFwVersion.minor = 0;
+        tuple.fpgaFwVersion.patch = 0;
+        tuple.userInfo.clear();
+    }
+    else if (deviceId == "DEMO_384_SSN") {
+        tuple.deviceVersion = DeviceVersionDemo;
+        tuple.deviceSubVersion = DeviceSubversionFake384Ssn;
+        tuple.fpgaFwVersion.major = 1;
+        tuple.fpgaFwVersion.minor = 0;
+        tuple.fpgaFwVersion.patch = 0;
+        tuple.userInfo.clear();
+    }
+    else if (deviceId == "DEMO_384_Patch") {
+        tuple.deviceVersion = DeviceVersionDemo;
+        tuple.deviceSubVersion = DeviceSubversionFake384Patch;
+        tuple.fpgaFwVersion.major = 1;
+        tuple.fpgaFwVersion.minor = 0;
+        tuple.fpgaFwVersion.patch = 0;
+        tuple.userInfo.clear();
+    }
+    else if (deviceId == "DEMO_TB_EL07cd") {
+        tuple.deviceVersion = DeviceVersionDemo;
+        tuple.deviceSubVersion = DeviceSubversionFakeTbEl07;
+        tuple.fpgaFwVersion.major = 1;
+        tuple.fpgaFwVersion.minor = 0;
+        tuple.fpgaFwVersion.patch = 0;
+        tuple.userInfo.clear();
+    }
+    else if (deviceId == "DEMO_4x10MHz") {
+        tuple.deviceVersion = DeviceVersionDemo;
+        tuple.deviceSubVersion = DeviceSubversionFake4x10MHz;
+        tuple.fpgaFwVersion.major = 1;
+        tuple.fpgaFwVersion.minor = 0;
+        tuple.fpgaFwVersion.patch = 0;
+        tuple.userInfo.clear();
+    }
+    else if (deviceId == "DEMO_2x10MHz") {
+        tuple.deviceVersion = DeviceVersionDemo;
+        tuple.deviceSubVersion = DeviceSubversionFake2x10MHz;
+        tuple.fpgaFwVersion.major = 1;
+        tuple.fpgaFwVersion.minor = 0;
+        tuple.fpgaFwVersion.patch = 0;
+        tuple.userInfo.clear();
+    }
+    else {
+        /*! OkProgrammer contains an okCFrontPanel: the DLL must be loaded before creating it */
+        if (!OkFrontPanelWrapper::load()) {
+            tuple.deviceVersion = DeviceVersionUndefined;
+            tuple.deviceSubVersion = DeviceSubversionUndefined;
+            tuple.fpgaFwVersion.major = 1;
+            tuple.fpgaFwVersion.minor = 0;
+            tuple.fpgaFwVersion.patch = 0;
+            tuple.userInfo.clear();
+        }
+        OkProgrammer * programmer = new OkProgrammer;
+        programmer->connect(deviceId, true);
+        programmer->getDeviceInfo(tuple);
+        programmer->connect(deviceId, false);
+    }
+
+    tupleCache[deviceId] = tuple;
+    return tuple;
 }
 
 int32_t EmcrOpalKellyDevice::getDeviceIndex(std::string serial) {

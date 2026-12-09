@@ -117,9 +117,8 @@ ErrorCodes_t EmcrFtdiDevice::getDeviceType(std::string deviceId, DeviceTypes_t &
     if (deviceFound) {
         return Success;
     }
-    else {
-        return ErrorDeviceTypeNotRecognized;
-    }
+
+    return ErrorDeviceTypeNotRecognized;
 }
 
 ErrorCodes_t EmcrFtdiDevice::isDeviceSerialDetected(std::string deviceId) {
