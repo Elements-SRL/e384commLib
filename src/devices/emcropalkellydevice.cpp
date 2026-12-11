@@ -336,8 +336,6 @@ ErrorCodes_t EmcrOpalKellyDevice::connectDevice(std::string deviceId, MessageDis
     if (ret != Success) {
         return ErrorDeviceTypeNotRecognized;
     }
-    std::vector <uint8_t> userInfo;
-    EmcrOpalKellyDevice::getUserInfo(deviceId, userInfo);
 
     messageDispatcher = nullptr;
 
@@ -652,6 +650,8 @@ ErrorCodes_t EmcrOpalKellyDevice::connectDevice(std::string deviceId, MessageDis
 
     if (messageDispatcher != nullptr) {
         ret = messageDispatcher->initialize(fwPath);
+        std::vector <uint8_t> userInfo;
+        EmcrOpalKellyDevice::getUserInfo(deviceId, userInfo);
         static_cast <EmcrOpalKellyDevice *> (messageDispatcher)->setUserInfo(userInfo);
 
         if (ret != Success) {
