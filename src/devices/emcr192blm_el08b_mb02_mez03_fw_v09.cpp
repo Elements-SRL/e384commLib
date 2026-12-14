@@ -1,6 +1,6 @@
-#include "emcr192blm_el08b_mb02_mez03_fw_v05.h"
+#include "emcr192blm_el08b_mb02_mez03_fw_v09.h"
 
-Emcr192Blm_EL08b_Mb02_Mez03_fw_v05::Emcr192Blm_EL08b_Mb02_Mez03_fw_v05(std::string di) :
+Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::string di) :
     EmcrOpalKellyDevice(di) {
 
     deviceName = "192Blm";
@@ -28,7 +28,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v05::Emcr192Blm_EL08b_Mb02_Mez03_fw_v05(std::stri
     rxMaxWords = totalChannelsNum*packetsPerFrame; /*! \todo FCON da aggiornare se si aggiunge un pacchetto di ricezione più lungo del pacchetto dati */
     maxInputDataLoadSize = rxMaxWords*RX_WORD_SIZE;
 
-    txDataWords = 3024;
+    txDataWords = 3025;
     txDataWords = ((txDataWords+1)/2)*2; /*! Since registers are written in blocks of 2 16 bits words, create an even number */
     txMaxWords = txDataWords;
     txMaxRegs = (txMaxWords+1)/2; /*! Ceil of the division by 2 (each register is a 32 bits word) */
@@ -850,7 +850,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v05::Emcr192Blm_EL08b_Mb02_Mez03_fw_v05(std::stri
     txStatus->encodingWords[0] = 0x4000; // data real
 }
 
-ErrorCodes_t Emcr192Blm_EL08b_Mb02_Mez03_fw_v05::initializeHW() {
+ErrorCodes_t Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::initializeHW() {
     std::this_thread::sleep_for (std::chrono::seconds(motherboardBootTime_s));
 
     this->sendCommands();

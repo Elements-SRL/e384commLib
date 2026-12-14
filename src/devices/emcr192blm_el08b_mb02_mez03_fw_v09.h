@@ -1,11 +1,11 @@
-#ifndef EMCR192BLM_EL_8B_MB_2_MEZ_3_FW_V_5_H
-#define EMCR192BLM_EL_8B_MB_2_MEZ_3_FW_V_5_H
+#ifndef EMCR192BLM_EL_8B_MB_2_MEZ_3_FW_V_9_H
+#define EMCR192BLM_EL_8B_MB_2_MEZ_3_FW_V_9_H
 
 #include "emcropalkellydevice.h"
 
-class Emcr192Blm_EL08b_Mb02_Mez03_fw_v05 : public EmcrOpalKellyDevice {
+class Emcr192Blm_EL08b_Mb02_Mez03_fw_v09 : public EmcrOpalKellyDevice {
 public:
-    Emcr192Blm_EL08b_Mb02_Mez03_fw_v05(std::string di);
+    Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::string di);
 
 protected:
     enum ClampingModalities {
@@ -90,4 +90,4 @@ protected:
     virtual ErrorCodes_t initializeHW() override;
 };
 
-#endif // EMCR192BLM_EL_8B_MB_2_MEZ_3_FW_V_5_H
+#endif // EMCR192BLM_EL_8B_MB_2_MEZ_3_FW_V_9_H
