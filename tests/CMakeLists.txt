@@ -11,3 +11,9 @@ if(NOT BUILD_FOR_LABVIEW)
         COMMAND md_regression check ${CMAKE_CURRENT_SOURCE_DIR}/golden
     )
 endif()
+
+# Shared filters module: design vs Iir1, kernels (AVX2 and scalar), bypass, continuity, decimation
+add_executable(e384filters_tests e384filters_tests.cpp test_common.h)
+target_link_libraries(e384filters_tests PRIVATE e384filters)
+set_target_properties(e384filters_tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME e384filters_tests COMMAND e384filters_tests)

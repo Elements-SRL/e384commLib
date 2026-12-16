@@ -10,6 +10,55 @@ include(GNUInstallDirs)
 
 option(BUILD_FOR_LABVIEW "Build the library as a DLL wrapper for LabVIEW" OFF)
 option(E384COMMLIB_BUILD_TESTS "Build the test executables (run them with ctest)" OFF)
+option(E384FILTERS_ENABLE_AVX2 "Compile the AVX2+FMA kernel of e384filters (used only if the CPU supports it)" ON)
+
+# Shared filters module: coefficients designed by Iir1 + multichannel kernel.
+# Linked by e384commlib and installed as e384commlib::e384filters, so that applications run exactly the same filters.
+
+cmake_path(SET IIR1_PATH_CMAKE "$ENV{IIR1_PATH}")
+list(APPEND CMAKE_PREFIX_PATH "${IIR1_PATH_CMAKE}")
+
+find_package(iir 1.11 REQUIRED CONFIG) # Use the target iir::iir_static (iir_LIBRARIES is the shared library)
+
+set(E384FILTERS_SOURCES
+    include/e384filters/e384filters.h
+    src/e384filters/e384filters_internal.h
+    src/e384filters/e384filters_design.cpp
+    src/e384filters/e384filters_multichannel.cpp
+)
+
+if(E384FILTERS_ENABLE_AVX2)
+    # Only the kernel is compiled for AVX2: the rest stays baseline x64 and the kernel is selected at run time
+    list(APPEND E384FILTERS_SOURCES src/e384filters/e384filters_kernel_avx2.cpp)
+    if(MSVC)
+        set_source_files_properties(src/e384filters/e384filters_kernel_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+    else()
+        set_source_files_properties(src/e384filters/e384filters_kernel_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
+    endif()
+endif()
+
+add_library(e384filters STATIC ${E384FILTERS_SOURCES})
+add_library(e384commlib::e384filters ALIAS e384filters)
+
+set_target_properties(e384filters PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+    DEBUG_POSTFIX d
+)
+
+target_include_directories(e384filters
+    PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+if(E384FILTERS_ENABLE_AVX2)
+    target_compile_definitions(e384filters PRIVATE E384FILTERS_HAS_AVX2)
+endif()
+
+# PUBLIC: applications that link e384filters can also use Iir1 directly
+target_link_libraries(e384filters PUBLIC iir::iir_static)
 
 # Library
 
@@ -188,6 +237,7 @@ target_link_libraries(${TARGET_NAME}
     FrontPanel::FrontPanel
     tomlpp::tomlpp
     ftdi_utils::ftdi_utils
+    e384filters
 )
 
 # CyAPI (Cypress FX3 SDK) is no longer linked: the UDB devices use e384_cyusb.dll, loaded at
@@ -232,7 +282,7 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX ${E384COMMLIB_PATH_CMAKE} CACHE PATH "Install path" FORCE)
 endif()
 
-install(TARGETS ${TARGET_NAME}
+install(TARGETS ${TARGET_NAME} e384filters
     EXPORT e384commlibTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

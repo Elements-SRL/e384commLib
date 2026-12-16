@@ -6,11 +6,14 @@ cmake_path(SET FRONT_PANEL_PATH_CMAKE "$ENV{FRONT_PANEL_PATH}")
 list(APPEND CMAKE_MODULE_PATH "${FRONT_PANEL_PATH_CMAKE}cmake")
 cmake_path(SET TOML_PP_PATH_CMAKE "$ENV{TOML_PP_PATH}")
 list(APPEND CMAKE_MODULE_PATH "${TOML_PP_PATH_CMAKE}cmake")
+cmake_path(SET IIR1_PATH_CMAKE "$ENV{IIR1_PATH}")
+list(APPEND CMAKE_PREFIX_PATH "${IIR1_PATH_CMAKE}")
 include(CMakeFindDependencyMacro)
 
 find_dependency(ftdi_utils 1.6.1 CONFIG)
 find_dependency(FrontPanel)
 find_dependency(tomlpp)
+find_dependency(iir 1.11 CONFIG) # e384commlib::e384filters links iir::iir_static
 
 # A single targets file for all configurations (Debug/Release/...): CMake loads
 # e384commlibTargets-debug.cmake, -release.cmake and picks the right library,
@@ -30,5 +33,19 @@ if(DEFINED _e384commlib_target)
     )
     unset(_e384commlib_target)
 endif()
+# Same for the filters module and for Iir1 (installed with Debug and Release only): never mix the CRTs
+foreach(_e384commlib_dep_target e384commlib::e384filters iir::iir_static)
+    if(TARGET ${_e384commlib_dep_target})
+        get_target_property(_e384commlib_map ${_e384commlib_dep_target} MAP_IMPORTED_CONFIG_RELWITHDEBINFO)
+        if(NOT _e384commlib_map)
+            set_target_properties(${_e384commlib_dep_target} PROPERTIES
+                MAP_IMPORTED_CONFIG_RELWITHDEBINFO "Release"
+                MAP_IMPORTED_CONFIG_MINSIZEREL "Release"
+            )
+        endif()
+        unset(_e384commlib_map)
+    endif()
+endforeach()
+unset(_e384commlib_dep_target)
 
 check_required_components(e384commlib)
