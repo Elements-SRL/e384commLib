@@ -1,4 +1,4 @@
-/*! \file e384filters_tests.cpp
+﻿/*! \file e384filters_tests.cpp
  *  \brief Tests of the shared filters module e384filters, against the Iir1 reference implementation (double).
  */
 
@@ -417,7 +417,7 @@ void testBypass(const char * kernelLabel) {
     check(exact, "all bypass: output not bit-exact");
 }
 
-/*! Decimation semantics (as MessageDispatcher::downsamplingOffset), in place processing, configure errors */
+/*! Decimation semantics (as the legacy downsampling offset of MessageDispatcher), in place processing, configure errors */
 void testSemantics() {
     std::printf("[6] decimation semantics, in place processing, invalid configurations\n");
     const auto s = design(FilterResponse::LowPass, 2, kFs, kFs/10);

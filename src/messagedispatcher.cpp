@@ -1908,11 +1908,19 @@ ErrorCodes_t MessageDispatcher::setDownsamplingRatio(uint32_t ratio) {
 }
 
 ErrorCodes_t MessageDispatcher::setRawDataFilter(Measurement_t cutoffFrequency, bool lowPassFlag, bool activeFlag) {
+    return this->setRawDataFilter(cutoffFrequency, lowPassFlag, 1, activeFlag);
+}
+
+ErrorCodes_t MessageDispatcher::setRawDataFilter(Measurement_t cutoffFrequency, bool lowPassFlag, uint16_t order, bool activeFlag) {
     if ((cutoffFrequency.value <= 0.0) || (cutoffFrequency >= samplingRate*0.5)) {
+        return ErrorValueOutOfRange;
+    }
+    if ((order < 1) || (order > e384filters::kMaxOrder)) {
         return ErrorValueOutOfRange;
     }
     rawDataFilterCutoffFrequency = cutoffFrequency;
     rawDataFilterLowPassFlag = lowPassFlag;
+    rawDataFilterOrder = order;
     rawDataFilterActiveFlag = activeFlag;
     this->computeRawDataFilterCoefficients();
 
@@ -2427,98 +2435,33 @@ ErrorCodes_t MessageDispatcher::getNextMessage(RxOutput_t &rxOutput, int16_t * d
 }
 
 uint32_t MessageDispatcher::processAcquisitionData(const uint16_t * in, uint32_t samplesNum, int16_t * data) {
+    const uint32_t ivChannelsNum = (uint32_t)voltageChannelsNum+(uint32_t)currentChannelsNum;
+    /*! \note Each time sample is read as voltageChannelsNum+currentChannelsNum values, while the number of time samples is computed
+     *  with totalChannelsNum, that also counts the GP channels (legacy behaviour, unchanged) */
+    const uint32_t timeSamplesNum = samplesNum/totalChannelsNum;
+
+    if (rawDataFilterProcessFlag && rawDataFilter.getChannelsNum() == ivChannelsNum && rawDataFilterOffsets.size() == ivChannelsNum) {
+        /*! Liquid junction subtraction (voltage channels, int16 wrap-around as in the legacy code), raw data filter and downsampling
+         *  in a single pass: the voltage and current groups that are not filtered are copied unchanged */
+        const size_t ljChannelsNum = ccLiquidJunctionVectorApplied.size() < voltageChannelsNum ? ccLiquidJunctionVectorApplied.size() : voltageChannelsNum;
+        for (size_t channelIdx = 0; channelIdx < ljChannelsNum; channelIdx++) {
+            rawDataFilterOffsets[channelIdx] = ccLiquidJunctionVectorApplied[channelIdx];
+        }
+        const size_t outTimeSamplesNum = rawDataFilter.process(reinterpret_cast <const int16_t *> (in), data, timeSamplesNum,
+                                                               rawDataFilterOffsets.data(), rawDataFilterDecimation);
+        return (uint32_t)(outTimeSamplesNum*ivChannelsNum);
+    }
+
+    /*! No filter: liquid junction subtraction only */
     uint32_t sampleIdx = 0; /*! Data index in the read message */
     uint32_t outSampleIdx = 0; /*! Data index in the written buffer */
-    uint32_t timeSamplesNum;
-    int16_t rawFloat;
-
-    if (downsamplingFlag) {
-        timeSamplesNum = samplesNum/totalChannelsNum;
-        for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
-            if (++downsamplingOffset >= selectedDownsamplingRatio) {
-                downsamplingOffset = 0;
-                for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                    rawFloat = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-#ifdef FILTER_CLIP_NEEDED
-                    xFlt = this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
-                    data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                    data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen));
-#endif
-                }
-
-                for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                    rawFloat = (int16_t)in[sampleIdx++];
-#ifdef FILTER_CLIP_NEEDED
-                    xFlt = this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
-                    data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                    data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen));
-#endif
-                }
-            }
-            else {
-                for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                    rawFloat = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-                    this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
-                }
-
-                for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                    rawFloat = (int16_t)in[sampleIdx++];
-                    this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
-                }
-            }
-
-            if (iirOff < 1) {
-                iirOff = IIR_ORD;
-
-            } else {
-                iirOff--;
-            }
+    for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
+        for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
+            data[outSampleIdx++] = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
         }
 
-    }
-    else if (rawDataFilterActiveFlag) {
-        timeSamplesNum = samplesNum/totalChannelsNum;
-        for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
-            for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                rawFloat = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-#ifdef FILTER_CLIP_NEEDED
-                xFlt = this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
-                data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen));
-#endif
-            }
-
-            for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                rawFloat = (int16_t)in[sampleIdx++];
-#ifdef FILTER_CLIP_NEEDED
-                xFlt = this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
-                data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen));
-#endif
-            }
-
-            if (iirOff < 1) {
-                iirOff = IIR_ORD;
-
-            } else {
-                iirOff--;
-            }
-        }
-    }
-    else {
-        timeSamplesNum = samplesNum/totalChannelsNum;
-        for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
-            for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                data[outSampleIdx++] = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-            }
-
-            for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                data[outSampleIdx++] = in[sampleIdx++];
-            }
+        for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
+            data[outSampleIdx++] = in[sampleIdx++];
         }
     }
     return outSampleIdx;
@@ -3229,6 +3172,11 @@ ErrorCodes_t MessageDispatcher::getDownsamplingRatio(uint32_t &ratio) {
     return Success;
 }
 
+ErrorCodes_t MessageDispatcher::getMaxRawDataFilterOrderFeature(uint16_t &order) {
+    order = e384filters::kMaxOrder;
+    return Success;
+}
+
 ErrorCodes_t MessageDispatcher::getVCVoltageFilters(std::vector <Measurement_t> &filters) {
     if (vcVoltageFiltersArray.empty()) {
         return ErrorFeatureNotImplemented;
@@ -3876,40 +3824,25 @@ bool MessageDispatcher::checkProtocolValidity(std::string &) {
 }
 
 void MessageDispatcher::initializeRawDataFilterVariables() {
-    iirX = new double * [totalChannelsNum];
-    iirY = new double * [totalChannelsNum];
-    for (unsigned int channelIdx = 0; channelIdx < totalChannelsNum; channelIdx++) {
-        iirX[channelIdx] = new double[IIR_ORD+1];
-        iirY[channelIdx] = new double[IIR_ORD+1];
-        for (int tapIdx = 0; tapIdx < IIR_ORD+1; tapIdx++) {
-            iirX[channelIdx][tapIdx] = 0.0;
-            iirY[channelIdx][tapIdx] = 0.0;
-        }
-    }
+    const uint32_t ivChannelsNum = (uint32_t)voltageChannelsNum+(uint32_t)currentChannelsNum;
+    std::unique_lock <std::mutex> ljMutexLock(ljMutex);
+    rawDataFilter.configure(ivChannelsNum, {}); /*! Every channel bypassed until computeRawDataFilterCoefficients is called */
+    rawDataFilter.setDecimationPhase(0);
+    rawDataFilterOffsets.assign(ivChannelsNum, 0);
 }
 
 void MessageDispatcher::deInitializeRawDataFilterVariables() {
-    if (iirX != nullptr) {
-        for (unsigned int channelIdx = 0; channelIdx < totalChannelsNum; channelIdx++) {
-            delete [] iirX[channelIdx];
-        }
-        delete [] iirX;
-        iirX = nullptr;
-    }
-
-    if (iirY != nullptr) {
-        for (unsigned int channelIdx = 0; channelIdx < totalChannelsNum; channelIdx++) {
-            delete [] iirY[channelIdx];
-        }
-        delete [] iirY;
-        iirY = nullptr;
-    }
+    std::unique_lock <std::mutex> ljMutexLock(ljMutex);
+    rawDataFilterProcessFlag = false;
+    rawDataFilter.configure(0, {});
+    rawDataFilterOffsets.clear();
 }
 
 void MessageDispatcher::computeRawDataFilterCoefficients() {
     bool enableFilter;
-    double cutoffFrequency;
+    double cutoffFrequency = 0.0;
     bool lowPassFlag;
+    uint16_t order = rawDataFilterOrder; /*! Order of the user filter, or kAntiAliasOrder when the anti-alias filter of the downsampling is used */
 
     if (downsamplingFlag) {
         rawDataFilterCutoffFrequencyOverride.convertValue(UnitPfxNone);
@@ -3938,6 +3871,7 @@ void MessageDispatcher::computeRawDataFilterCoefficients() {
 
             } else {
                 cutoffFrequency = rawDataFilterCutoffFrequencyOverride.value;
+                order = kAntiAliasOrder;
                 enableFilter = true;
             }
 
@@ -3954,6 +3888,7 @@ void MessageDispatcher::computeRawDataFilterCoefficients() {
     } else {
         if (downsamplingFlag) {
             cutoffFrequency = rawDataFilterCutoffFrequencyOverride.value;
+            order = kAntiAliasOrder;
             enableFilter = true;
 
         } else {
@@ -3961,194 +3896,48 @@ void MessageDispatcher::computeRawDataFilterCoefficients() {
         }
     }
 
-#ifdef USE_2ND_ORDER_BUTTERWORTH
+    /*! Design the filter outside ljMutex: the coefficients are computed by Iir1 through the shared e384filters module */
+    std::vector <e384filters::Biquad> sections;
     if (enableFilter) {
-        double k1 = tan(M_PI*rawDataFilterCutoffFrequency.value*integrationStep.value); /*!< pre-warp coefficient */
-        double k12 = k1*k1;
-        double k2 = -2+2*k12; /*!< frequently used expression */
-        double d = 1.0/(1.0+k1*IIR_2_SIN_PI_4+k12); /*!< denominator */
+        e384filters::FilterDesign design;
+        design.family = e384filters::FilterFamily::Butterworth;
+        design.response = lowPassFlag ? e384filters::FilterResponse::LowPass : e384filters::FilterResponse::HighPass;
+        design.order = order;
+        design.sampleRateHz = 1.0/integrationStep.getNoPrefixValue();
+        /*! cutoffFrequency is expressed in units of 1/integrationStep: cutoffFrequency*integrationStep.value is the normalized frequency */
+        design.cutoffHz = cutoffFrequency*integrationStep.value*design.sampleRateHz;
+        if (!e384filters::designSos(design, sections)) {
+            /*! Only possible if the sampling rate and the integration step are not consistent: leave the data unfiltered */
+            sections.clear();
+        }
+    }
 
+    const uint32_t ivChannelsNum = (uint32_t)voltageChannelsNum+(uint32_t)currentChannelsNum;
+    std::vector <e384filters::ChannelGroup> groups;
+    if (!sections.empty()) {
+        /*! The channel groups that are not filtered are bypassed: copied unchanged (minus the liquid junction) */
         if (rawDataFilterVoltageFlag) {
-            /*! Denominators */
-            iirVDen[0] = 1.0;
-            iirVDen[1] = k2*d;
-            iirVDen[2] = (-1.0-k2+k12*k12+k12*IIR_2_COS_PI_4_2)*d*d;
-
-            /*! Gains and numerators */
-            double iirG;
-            if (lowPassFlag) {
-                iirG = (1.0+iirVDen[1]+iirVDen[2])*0.25;
-
-                iirVNum[1] = 2.0*iirG;
-
-            } else {
-                iirG = (1.0-iirVDen[1]+iirVDen[2])*0.25;
-
-                iirVNum[1] = -2.0*iirG;
-            }
-
-            iirVNum[0] = iirG;
-            iirVNum[2] = iirG;
-
-        } else {
-            /*! Voltage is not filtered */
-            iirVNum[0] = 1.0;
-            iirVNum[1] = 0.0;
-            iirVNum[2] = 0.0;
-            iirVDen[0] = 1.0;
-            iirVDen[1] = 0.0;
-            iirVDen[2] = 0.0;
+            groups.push_back({0, voltageChannelsNum, sections});
         }
-
         if (rawDataFilterCurrentFlag) {
-            /*! Denominators */
-            iirIDen[0] = 1.0;
-            iirIDen[1] = k2*d;
-            iirIDen[2] = (-1.0-k2+k12*k12+k12*IIR_2_COS_PI_4_2)*d*d;
-
-            /*! Gains and numerators */
-            double iirG;
-            if (lowPassFlag) {
-                iirG = (1.0+iirIDen[1]+iirIDen[2])*0.25;
-
-                iirINum[1] = 2.0*iirG;
-
-            } else {
-                iirG = (1.0-iirIDen[1]+iirIDen[2])*0.25;
-
-                iirINum[1] = -2.0*iirG;
-            }
-
-            iirINum[0] = iirG;
-            iirINum[2] = iirG;
-
-        } else {
-            /*! Current is not filtered */
-            iirINum[0] = 1.0;
-            iirINum[1] = 0.0;
-            iirINum[2] = 0.0;
-            iirIDen[0] = 1.0;
-            iirIDen[1] = 0.0;
-            iirIDen[2] = 0.0;
-        }
-
-    } else {
-        /*! Delta impulse response with no autoregressive part */
-        iirVNum[0] = 1.0;
-        iirVNum[1] = 0.0;
-        iirVNum[2] = 0.0;
-        iirVDen[0] = 1.0;
-        iirVDen[1] = 0.0;
-        iirVDen[2] = 0.0;
-
-        iirINum[0] = 1.0;
-        iirINum[1] = 0.0;
-        iirINum[2] = 0.0;
-        iirIDen[0] = 1.0;
-        iirIDen[1] = 0.0;
-        iirIDen[2] = 0.0;
-    }
-#else
-    if (enableFilter) {
-        double wT = 2.0*M_PI*cutoffFrequency*integrationStep.value;
-        double ky = (2.0-wT)/(2.0+wT);
-        double kx;
-        if (lowPassFlag) {
-            kx = 1.0-ky;
-
-        } else {
-            kx = 1.0+ky;
-        }
-        if (rawDataFilterVoltageFlag) {
-
-            /*! Denominators */
-            iirVDen[0] = 1.0;
-            iirVDen[1] = -ky;
-
-            /*! Gains and numerators */
-            if (lowPassFlag) {
-                iirVNum[0] = kx*0.5;
-                iirVNum[1] = kx*0.5;
-
-            } else {
-                iirVNum[0] = kx*0.5;
-                iirVNum[1] = -kx*0.5;
-            }
-
-        } else {
-            /*! Voltage is not filtered */
-            iirVNum[0] = 1.0;
-            iirVNum[1] = 0.0;
-            iirVDen[0] = 1.0;
-            iirVDen[1] = 0.0;
-        }
-
-        if (rawDataFilterCurrentFlag) {
-            /*! Denominators */
-            iirIDen[0] = 1.0;
-            iirIDen[1] = -ky;
-
-            /*! Gains and numerators */
-            if (lowPassFlag) {
-                iirINum[0] = kx*0.5;
-                iirINum[1] = kx*0.5;
-
-            } else {
-                iirINum[0] = kx*0.5;
-                iirINum[1] = -kx*0.5;
-            }
-
-        } else {
-            /*! Current is not filtered */
-            iirINum[0] = 1.0;
-            iirINum[1] = 0.0;
-            iirIDen[0] = 1.0;
-            iirIDen[1] = 0.0;
-        }
-
-    } else {
-        /*! Delta impulse response with no autoregressive part */
-        iirVNum[0] = 1.0;
-        iirVNum[1] = 0.0;
-        iirVDen[0] = 1.0;
-        iirVDen[1] = 0.0;
-
-        iirINum[0] = 1.0;
-        iirINum[1] = 0.0;
-        iirIDen[0] = 1.0;
-        iirIDen[1] = 0.0;
-    }
-#endif
-
-    /*! reset FIFOs */
-    for (uint16_t channelIdx = 0; channelIdx < totalChannelsNum; channelIdx++) {
-        for (int tapIdx = 0; tapIdx < IIR_ORD+1; tapIdx++) {
-            iirX[channelIdx][tapIdx] = 0.0;
-            iirY[channelIdx][tapIdx] = 0.0;
+            groups.push_back({voltageChannelsNum, currentChannelsNum, sections});
         }
     }
-}
-
-double MessageDispatcher::applyRawDataFilter(uint16_t channelIdx, double x, double * iirNum, double * iirDen) {
-    /*! 2nd order Butterworth filter */
-    int tapIdx;
-
-    int coeffIdx = 0;
-    iirX[channelIdx][iirOff] = x;
-    double y = x*iirNum[coeffIdx++];
-
-    for (tapIdx = iirOff+1; tapIdx <= IIR_ORD; tapIdx++) {
-        y += iirX[channelIdx][tapIdx]*iirNum[coeffIdx]-iirY[channelIdx][tapIdx]*iirDen[coeffIdx];
-        coeffIdx++;
+    e384filters::MultiChannelIir newFilter;
+    if (!newFilter.configure(ivChannelsNum, groups)) { /*! The state starts from zero, as in the legacy implementation */
+        newFilter.configure(ivChannelsNum, {});
     }
 
-    for (tapIdx = 0; tapIdx < iirOff; tapIdx++) {
-        y += iirX[channelIdx][tapIdx]*iirNum[coeffIdx]-iirY[channelIdx][tapIdx]*iirDen[coeffIdx];
-        coeffIdx++;
+    /*! Swap the filter under ljMutex, that protects the data processing in getNextMessage */
+    std::unique_lock <std::mutex> ljMutexLock(ljMutex);
+    newFilter.setDecimationPhase(rawDataFilter.getDecimationPhase()); /*! The downsampling offset is not reset (legacy behaviour) */
+    rawDataFilter = std::move(newFilter);
+    if (rawDataFilterOffsets.size() != ivChannelsNum) {
+        rawDataFilterOffsets.assign(ivChannelsNum, 0);
     }
-
-    iirY[channelIdx][iirOff] = y;
-    return y;
+    rawDataFilterProcessFlag = downsamplingFlag || rawDataFilterActiveFlag;
+    rawDataFilterDecimation = downsamplingFlag ? selectedDownsamplingRatio : 1;
+    ljMutexLock.unlock();
 }
 
 void MessageDispatcher::computeDataReadPolicy() {

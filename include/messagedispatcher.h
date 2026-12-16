@@ -15,6 +15,7 @@
 #include "e384commlib_errorcodes.h"
 #include "e384commlib_global.h"
 #include "boardmodel.h"
+#include "e384filters/e384filters.h"
 
 #ifdef E384COMMLIB_LABVIEW_WRAPPER
 #include "e384commlib_global_addendum.h"
@@ -40,18 +41,6 @@
 #define LINT32_MAX (static_cast <double> (0x7FFFFFFF))
 #define LINT32_MIN (-LINT32_MAX-1.0)
 #define UINT48_MAX (static_cast <double> (0xFFFFFFFFFFFF))
-
-//#define USE_2ND_ORDER_BUTTERWORTH
-
-#ifdef USE_2ND_ORDER_BUTTERWORTH
-#define IIR_ORD 2
-#define IIR_2_SIN_PI_4 (2.0*sin(M_PI/4.0))
-#define IIR_2_COS_PI_4 (2.0*cos(M_PI/4.0))
-#define IIR_2_COS_PI_4_2 (IIR_2_COS_PI_4*IIR_2_COS_PI_4)
-#define FILTER_CLIP_NEEDED
-#else /*! 1st order iir */
-#define IIR_ORD 1
-#endif
 
 #define RX_WORD_SIZE (sizeof(uint16_t)) // 16 bit word
 #define RX_32WORD_SIZE (sizeof(uint32_t)) // 16 bit word
@@ -911,15 +900,16 @@ public:
     virtual ErrorCodes_t setClockDiv(uint16_t clockDivIdx, bool applyFlag);
 
     /*! \brief Set the downsampling ratio, so that the final sampling rate is the value selected by the setSamplingRate method, divided by the downsampling ratio.
-     *  \note In order to avoid aliasing, any downsampling ratio other than 1 will automatically activate a low pass filter with cut off frequency SR/4,
-     *  were SR is the final sampling rate, after decimation.
+     *  \note In order to avoid aliasing, any downsampling ratio other than 1 will automatically activate a low pass Butterworth filter of order kAntiAliasOrder (4)
+     *  with cut off frequency SR/4, were SR is the final sampling rate, after decimation.
      *
      * \param ratio [in] Decimation ratio.
      * \return Error code.
      */
     ErrorCodes_t setDownsamplingRatio(uint32_t ratio);
 
-    /*! \brief Set the raw data filter cut off frequency and type.
+    /*! \brief Set the raw data filter cut off frequency and type: 1st order Butterworth filter.
+     *  \note Equivalent to setRawDataFilter(cutoffFrequency, lowPassFlag, 1, activeFlag).
      *  \note If a downsampling ratio other than 1 is set, the raw data filter is always active, it is always of type low pass, and only cutoff frequencies lower than
      *  SR/4 are accepted.
      *
@@ -929,6 +919,20 @@ public:
      * \return Error code.
      */
     ErrorCodes_t setRawDataFilter(Measurement_t cutoffFrequency, bool lowPassFlag, bool activeFlag);
+
+    /*! \brief Set the raw data filter cut off frequency, type and order: Butterworth filter.
+     *  \note The coefficients are designed by Iir1 (bilinear transform with frequency pre-warping) through the e384filters module,
+     *  the same module that applications can link (e384commlib::e384filters) to run exactly the same filters.
+     *  \note If a downsampling ratio other than 1 is set, the raw data filter is always active and it is always of type low pass:
+     *  if the cut off frequency is lower than SR/4 this filter is used (with this order), otherwise the anti-alias filter of the downsampling is used.
+     *
+     * \param cutoffFrequency [in] Cut off frequency of the raw data filter, lower than half the sampling rate.
+     * \param lowPassFlag [in] true: set a low pass filter; false: set a high pass filter.
+     * \param order [in] Filter order, from 1 to the value returned by getMaxRawDataFilterOrderFeature.
+     * \param activeFlag [in] true: enable the filter; false: disable the filter.
+     * \return Error code: ErrorValueOutOfRange if the cut off frequency or the order are out of range.
+     */
+    ErrorCodes_t setRawDataFilter(Measurement_t cutoffFrequency, bool lowPassFlag, uint16_t order, bool activeFlag);
 
     /*! \brief Turn on/off the voltage reader for each channel.
      *  \note The voltage is read by the current clamp ADC.
@@ -1978,6 +1982,13 @@ public:
      */
     ErrorCodes_t getDownsamplingRatio(uint32_t &ratio);
 
+    /*! \brief Get the maximum order of the raw data filter.
+     *
+     * \param order [out] Maximum order accepted by setRawDataFilter.
+     * \return Error code.
+     */
+    ErrorCodes_t getMaxRawDataFilterOrderFeature(uint16_t &order);
+
     /*! \brief Get the available options for the voltage stimulus low pass filter.
      *
      * \param filters [out] Available options for the voltage stimulus low pass filter.
@@ -2416,8 +2427,13 @@ protected:
 
     void initializeRawDataFilterVariables();
     void deInitializeRawDataFilterVariables();
+
+    /*! \brief Decide whether the raw data filter is active and with which cut off frequency, response and order (user filter or
+     *  anti-alias filter of the downsampling), design it and apply it to the voltage and/or current channels according to
+     *  rawDataFilterVoltageFlag and rawDataFilterCurrentFlag. The filter state is reset.
+     *  \note Takes ljMutex: the caller must not hold it.
+     */
     void computeRawDataFilterCoefficients();
-    double applyRawDataFilter(uint16_t channelIdx, double x, double * iirNum, double * iirDen);
 
     /*! \brief Process the samples of an acquisition data message: liquid junction subtraction, raw data filter and downsampling.
      *  \note The caller must hold ljMutex.
@@ -2820,8 +2836,12 @@ protected:
      *  Filters variables  *
     \***********************/
 
+    /*! \brief Order of the anti-alias low pass Butterworth filter applied when downsampling, unless the user filter has a lower cut off frequency. */
+    static constexpr uint16_t kAntiAliasOrder = 4;
+
     Measurement_t rawDataFilterCutoffFrequency = {1.0, UnitPfxTera, "Hz"};
     bool rawDataFilterLowPassFlag = true;
+    uint16_t rawDataFilterOrder = 1;
     bool rawDataFilterActiveFlag = false;
     bool rawDataFilterVoltageFlag = false;
     bool rawDataFilterCurrentFlag = false;
@@ -2829,19 +2849,16 @@ protected:
     uint32_t maxDownSamplingRatio = 1000;
     uint32_t selectedDownsamplingRatio = 1;
     bool downsamplingFlag = false;
-    uint32_t downsamplingOffset = 0;
     Measurement_t rawDataFilterCutoffFrequencyOverride = {1.0, UnitPfxTera, "Hz"};
     bool rawDataFilterLowPassFlagOverride = false;
 
-    double iirVNum[IIR_ORD+1];
-    double iirVDen[IIR_ORD+1];
-    double iirINum[IIR_ORD+1];
-    double iirIDen[IIR_ORD+1];
-
-    double ** iirX = nullptr;
-    double ** iirY = nullptr;
-
-    uint16_t iirOff = 0;
+    /*! Raw data filter, applied to the voltage channels [0, voltageChannelsNum) and to the current channels
+     *  [voltageChannelsNum, voltageChannelsNum+currentChannelsNum) of each time sample. Its decimation phase is the
+     *  downsampling offset (a sample is returned when ++offset >= selectedDownsamplingRatio). Protected by ljMutex. */
+    e384filters::MultiChannelIir rawDataFilter;
+    bool rawDataFilterProcessFlag = false; /*!< Process the data with rawDataFilter (downsampling or filter active), protected by ljMutex */
+    uint32_t rawDataFilterDecimation = 1; /*!< Decimation ratio applied by rawDataFilter, protected by ljMutex */
+    std::vector <int16_t> rawDataFilterOffsets; /*!< Offsets subtracted before the filter: liquid junction for the voltage channels, 0 for the current channels */
 
     /************\
      *  Coders  *
