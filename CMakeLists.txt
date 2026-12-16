@@ -9,6 +9,7 @@ include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
 
 option(BUILD_FOR_LABVIEW "Build the library as a DLL wrapper for LabVIEW" OFF)
+option(E384COMMLIB_BUILD_TESTS "Build the test executables (run them with ctest)" OFF)
 
 # Library
 
@@ -216,6 +217,13 @@ target_link_libraries(${TARGET_NAME}
 set_target_properties(${TARGET_NAME} PROPERTIES
     DEBUG_POSTFIX d
 )
+
+# Tests
+
+if(E384COMMLIB_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 # Install
 
