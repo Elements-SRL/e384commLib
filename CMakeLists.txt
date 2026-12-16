@@ -10,6 +10,7 @@ include(GNUInstallDirs)
 
 option(BUILD_FOR_LABVIEW "Build the library as a DLL wrapper for LabVIEW" OFF)
 option(E384COMMLIB_BUILD_TESTS "Build the test executables (run them with ctest)" OFF)
+option(E384COMMLIB_BUILD_BENCHMARKS "Build the filter benchmark (bench_filters, run it in Release)" OFF)
 option(E384FILTERS_ENABLE_AVX2 "Compile the AVX2+FMA kernel of e384filters (used only if the CPU supports it)" ON)
 
 # Shared filters module: coefficients designed by Iir1 + multichannel kernel.
@@ -273,6 +274,14 @@ set_target_properties(${TARGET_NAME} PROPERTIES
 if(E384COMMLIB_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# Benchmarks
+
+if(E384COMMLIB_BUILD_BENCHMARKS)
+    add_executable(bench_filters benchmarks/bench_filters.cpp)
+    target_link_libraries(bench_filters PRIVATE e384filters)
+    set_target_properties(bench_filters PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 endif()
 
 # Install
