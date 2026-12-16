@@ -460,6 +460,52 @@ ErrorCodes_t setDigitalFilterVec(
         E384CL_ARGIN bool lowPassFlag,
         E384CL_ARGIN bool activeFlag);
 
+/*! \brief Set a Butterworth digital filter of the given order.
+ *  \note setDigitalFilter is equivalent to order 1. When the downsampling is active the filter is always low pass and,
+ *  if its cut-off frequency is not lower than SR/4, the anti-alias filter of the downsampling (4th order) is used instead.
+ *
+ * \param cutoffFrequencyIn [in] The cut-off frequency in kHz of the filter.
+ * \param lowPassFlag [in] true: set a low pass filter; false: set a high pass filter.
+ * \param order [in] Order of the filter, from 1 to the value returned by getMaxDigitalFilterOrder.
+ * \param activeFlag [in] true: enable the filter; false: disable the filter.
+ * \return Error code.
+ */
+E384COMMLIB_NAME_MANGLING
+E384COMMLIBSHARED_EXPORT
+ErrorCodes_t setDigitalFilterWithOrder(
+        E384CL_ARGIN LVMeasurement_t cutoffFrequencyIn,
+        E384CL_ARGIN bool lowPassFlag,
+        E384CL_ARGIN uint16_t order,
+        E384CL_ARGIN bool activeFlag);
+
+/*! \brief Set a Butterworth digital filter of the given order.
+ *
+ * \param vec [in] Vector of input measurements:
+ *                 vec[0]: The cut-off frequency in kHz of the filter.
+ *                 Can use internal vector
+ * \param lowPassFlag [in] true: set a low pass filter; false: set a high pass filter.
+ * \param order [in] Order of the filter, from 1 to the value returned by getMaxDigitalFilterOrder.
+ * \param activeFlag [in] true: enable the filter; false: disable the filter.
+ * \return Error code.
+ */
+E384COMMLIB_NAME_MANGLING
+E384COMMLIBSHARED_EXPORT
+ErrorCodes_t setDigitalFilterWithOrderVec(
+        E384CL_ARGIN LMeasHandle * vec,
+        E384CL_ARGIN bool lowPassFlag,
+        E384CL_ARGIN uint16_t order,
+        E384CL_ARGIN bool activeFlag);
+
+/*! \brief Get the maximum order of the digital filter.
+ *
+ * \param order [out] Maximum order accepted by setDigitalFilterWithOrder and setDigitalFilterWithOrderVec.
+ * \return Error code.
+ */
+E384COMMLIB_NAME_MANGLING
+E384COMMLIBSHARED_EXPORT
+ErrorCodes_t getMaxDigitalFilterOrder(
+        E384CL_ARGOUT uint16_t &order);
+
 /*! \brief Execute the readout offset recalibration.
  * \note The readout offset recalibration needs to be run in open circuit in voltage clamp and in short circuit in current clamp.
  * This way the readout is guaranteed to be zero and the recalibration can be performed.

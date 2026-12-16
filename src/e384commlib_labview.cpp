@@ -663,6 +663,40 @@ ErrorCodes_t setDigitalFilterVec(
     return messageDispatcher->setRawDataFilter(vec[0], lowPassFlag, activeFlag);
 }
 
+ErrorCodes_t setDigitalFilterWithOrder(
+        LVMeasurement_t cutoffFrequencyIn,
+        bool lowPassFlag,
+        uint16_t order,
+        bool activeFlag) {
+    if (messageDispatcher == nullptr) {
+        return ErrorDeviceNotConnected;
+    }
+    Measurement_t cutoffFrequency;
+    input2Measurement(cutoffFrequencyIn, cutoffFrequency);
+    return messageDispatcher->setRawDataFilter(cutoffFrequency, lowPassFlag, order, activeFlag);
+}
+
+ErrorCodes_t setDigitalFilterWithOrderVec(
+        LMeasHandle * vecIn,
+        bool lowPassFlag,
+        uint16_t order,
+        bool activeFlag) {
+    if (messageDispatcher == nullptr) {
+        return ErrorDeviceNotConnected;
+    }
+    std::vector <Measurement_t> vec;
+    SELECT_MEAS_VECTOR(vec, vecIn, 1)
+    return messageDispatcher->setRawDataFilter(vec[0], lowPassFlag, order, activeFlag);
+}
+
+ErrorCodes_t getMaxDigitalFilterOrder(
+        uint16_t &order) {
+    if (messageDispatcher == nullptr) {
+        return ErrorDeviceNotConnected;
+    }
+    return messageDispatcher->getMaxRawDataFilterOrderFeature(order);
+}
+
 ErrorCodes_t readoutOffsetRecalibration(
         uint16_t * channelIndexesIn,
         bool * onValuesIn,
