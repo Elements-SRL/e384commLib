@@ -32,6 +32,50 @@ The e384commlib requires the following libraries:
 - `okFrontPanel.dll` as part of FrontPanel driver for the handling of Opal Kelly based devices: linked with /DELAYLOAD (MSVC) and loaded only when an Opal Kelly device is used [visit opalkelly.com](https://pins.opalkelly.com/downloads?ucacid=1617031807.247011)
 - `e384_cyusb.dll` for the handling of UDB devices (Cypress FX3): loaded at runtime, only when a UDB device is used. It is not needed to build the e384commlib, and the EZ-USB FX3 SDK is not needed either.
 - `toml++` for toml files parsing [here](https://github.com/marzer/tomlplusplus/)
+- `Iir1` 1.11.1 or newer 1.x for the design of the raw data filters [here](https://github.com/berndporr/iir1) (MIT license, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)): linked statically (`iir::iir_static`), installed separately and found through `IIR1_PATH`.
+
+### Building Iir1
+Build Iir1 with the same compiler and runtime (MSVC x64, /MD and /MDd) and install both configurations in the same prefix. From the Iir1 sources (tag `1.11.1`), in an x64 Native Tools prompt:
+```
+cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=C:/ElemLibraries/iir1 -DIIR1_BUILD_TESTING=OFF -DIIR1_BUILD_DEMO=OFF -DIIR1_INSTALL_STATIC=ON
+cmake --build build-release && cmake --install build-release
+cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_DEBUG_POSTFIX=d -DCMAKE_INSTALL_PREFIX=C:/ElemLibraries/iir1 -DIIR1_BUILD_TESTING=OFF -DIIR1_BUILD_DEMO=OFF -DIIR1_INSTALL_STATIC=ON
+cmake --build build-debug && cmake --install build-debug
+```
+Then set `IIR1_PATH` to the install prefix (e.g. `C:\ElemLibraries\iir1\`). A Visual Studio generator works as well: build and install the Release and Debug configurations, keeping `CMAKE_DEBUG_POSTFIX=d`.
+
+### Raw data filters (e384filters)
+The raw data filter of the library is implemented by the static library `e384filters` (headers in `include/e384filters/`), built and installed together with the e384commlib and exported as `e384commlib::e384filters`. It designs Butterworth low pass and high pass filters (order 1 to 8) with Iir1 and runs them on many channels at once with an AVX2 kernel, selected at runtime, with a scalar fallback for CPUs without AVX2.
+An application can link it to apply exactly the same filters to its own data:
+```cmake
+find_package(e384commlib CONFIG REQUIRED)   # also finds Iir1 through IIR1_PATH
+target_link_libraries(myApp PRIVATE e384commlib::e384commlib)   # e384filters comes with it
+# or, for the filters only:
+target_link_libraries(myApp PRIVATE e384commlib::e384filters)
+```
+```cpp
+#include "e384filters/e384filters.h"
+e384filters::FilterDesign design;
+design.response = e384filters::FilterResponse::LowPass;
+design.order = 4;
+design.sampleRateHz = 200.0e3;
+design.cutoffHz = 10.0e3;
+std::vector <e384filters::Biquad> sections;
+e384filters::designSos(design, sections);
+e384filters::MultiChannelIir filter;
+filter.configure(channelsNum, {{0, channelsNum, sections}});
+filter.process(in, out, framesNum); // interleaved int16 or float data, in place allowed
+```
+
+Changes of the raw data filter with respect to the versions before e384filters:
+- the cut-off frequency is pre-warped (bilinear transform with pre-warping): with the default 1st order the response differs only near fs/2, by a few LSB on real data;
+- when downsampling, the anti-alias filter is a 4th order Butterworth low pass (it was 1st order) at the same cut-off frequency, SR/4 after decimation; a user filter with a lower cut-off frequency is applied with its own order instead;
+- the filtered output saturates to the int16 range instead of wrapping around, and it is rounded half to even;
+- the order can be selected with `setRawDataFilter(cutoffFrequency, lowPassFlag, order, activeFlag)` (maximum given by `getMaxRawDataFilterOrderFeature`); the 3-argument overload is 1st order, as before.
+
+### Tests and benchmark
+- `-DE384COMMLIB_BUILD_TESTS=ON` builds the tests; run them with `ctest --test-dir <build dir> --output-on-failure`. `md_regression` compares the acquisition data path with golden outputs captured with the previous implementation (`tests/golden`).
+- `-DE384COMMLIB_BUILD_BENCHMARKS=ON` builds `bench_filters` (run it from a Release build).
 
 The vendor libraries (FTD2XX.dll, MPSSE.dll, okFrontPanel.dll, e384_cyusb.dll) are searched first in the folder of the module that contains the e384commlib (the executable, or e384commlib_labview.dll for the LabVIEW wrapper), then in System32. The PATH is never used.
 
@@ -41,11 +85,15 @@ The CMake project finds the dependencies through these environment variables:
 - `TOML_PP_PATH`: toml++
 - `FTDI_UTILS_PATH`: installed ftdi_utils
 - `LIBMPSSE_PATH`: libMPSSE (headers only, needed by ftdi_utils)
+- `IIR1_PATH`: installed Iir1 (also needed by the applications that use `find_package(e384commlib)`)
 - `LABVIEW_TO_C_PATH`: LabVIEW headers (only with `-DBUILD_FOR_LABVIEW=ON`)
 - `E384COMMLIB_PATH`: install folder (optional)
 
 # Using the library from LabVIEW
 The LabVIEW wrapper `e384commlib_labview.dll` exposes the e384commlib as C functions, declared in `e384commlib_labview.h`. Call them from LabVIEW with a Call Library Function Node (calling convention: C).
+
+## Digital filter
+`setDigitalFilter` and `setDigitalFilterVec` set a 1st order Butterworth filter. `setDigitalFilterWithOrder` and `setDigitalFilterWithOrderVec` take also the order, from 1 to the value returned by `getMaxDigitalFilterOrder` (8); a different order returns `ErrorValueOutOfRange`. When the downsampling is active the filter is low pass, and the anti-alias filter (4th order, cut-off SR/4) is used when the selected cut-off frequency is not lower. Iir1 is linked statically: no additional DLL is needed.
 
 ## Requirements
 - Windows 10+ x64 and LabVIEW 64-bit (LabVIEW 32-bit is not supported).
