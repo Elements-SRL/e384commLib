@@ -2327,11 +2327,8 @@ ErrorCodes_t MessageDispatcher::getNextMessage(RxOutput_t &rxOutput, int16_t * d
     rxOutput.dataLen = 0; /*! Initialize data length in case more messages are merged or if an error is returned before this can be set to its proper value */
     rxOutput.msgTypeId = MsgDirectionDeviceToPc+MsgTypeIdInvalid;
 
-    uint32_t samplesNum = 0;
     uint32_t sampleIdx = 0; /*! Data index in the read message */
     uint32_t outSampleIdx = 0; /*! Data index in the written buffer */
-    uint32_t timeSamplesNum;
-    int16_t rawFloat;
     bool keepReading = true;
 
     while (keepReading) {
@@ -2353,101 +2350,9 @@ ErrorCodes_t MessageDispatcher::getNextMessage(RxOutput_t &rxOutput, int16_t * d
             break;
 
         case (MsgDirectionDeviceToPc+MsgTypeIdAcquisitionData): {
-            samplesNum = msg.data.size();
-
             std::unique_lock <std::mutex> ljMutexLock(ljMutex);
-            if (downsamplingFlag) {
-                timeSamplesNum = samplesNum/totalChannelsNum;
-                for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
-                    if (++downsamplingOffset >= selectedDownsamplingRatio) {
-                        downsamplingOffset = 0;
-                        for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                            rawFloat = ((int16_t)msg.data[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-#ifdef FILTER_CLIP_NEEDED
-                            xFlt = this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
-                            data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                            data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen));
-#endif
-                        }
-
-                        for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                            rawFloat = (int16_t)msg.data[sampleIdx++];
-#ifdef FILTER_CLIP_NEEDED
-                            xFlt = this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
-                            data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                            data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen));
-#endif
-                        }
-                    }
-                    else {
-                        for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                            rawFloat = ((int16_t)msg.data[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-                            this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
-                        }
-
-                        for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                            rawFloat = (int16_t)msg.data[sampleIdx++];
-                            this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
-                        }
-                    }
-
-                    if (iirOff < 1) {
-                        iirOff = IIR_ORD;
-
-                    } else {
-                        iirOff--;
-                    }
-                }
-
-                rxOutput.dataLen = outSampleIdx;
-            }
-            else if (rawDataFilterActiveFlag) {
-                timeSamplesNum = samplesNum/totalChannelsNum;
-                for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
-                    for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                        rawFloat = ((int16_t)msg.data[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-#ifdef FILTER_CLIP_NEEDED
-                        xFlt = this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
-                        data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                        data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen));
-#endif
-                    }
-
-                    for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                        rawFloat = (int16_t)msg.data[sampleIdx++];
-#ifdef FILTER_CLIP_NEEDED
-                        xFlt = this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
-                        data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
-#else
-                        data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen));
-#endif
-                    }
-
-                    if (iirOff < 1) {
-                        iirOff = IIR_ORD;
-
-                    } else {
-                        iirOff--;
-                    }
-                }
-                rxOutput.dataLen = outSampleIdx;
-            }
-            else {
-                timeSamplesNum = samplesNum/totalChannelsNum;
-                for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
-                    for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
-                        data[outSampleIdx++] = ((int16_t)msg.data[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
-                    }
-
-                    for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
-                        data[outSampleIdx++] = msg.data[sampleIdx++];
-                    }
-                }
-                rxOutput.dataLen = outSampleIdx;
-            }
+            outSampleIdx += this->processAcquisitionData(msg.data.data(), (uint32_t)msg.data.size(), data+outSampleIdx);
+            rxOutput.dataLen = outSampleIdx;
             break;
         }
         case (MsgDirectionDeviceToPc+MsgTypeIdAcquisitionTail):
@@ -2519,6 +2424,104 @@ ErrorCodes_t MessageDispatcher::getNextMessage(RxOutput_t &rxOutput, int16_t * d
     speedTestLog(SpeedTestGetNextMessage, rxOutput.dataLen*2);
 #endif
     return ret;
+}
+
+uint32_t MessageDispatcher::processAcquisitionData(const uint16_t * in, uint32_t samplesNum, int16_t * data) {
+    uint32_t sampleIdx = 0; /*! Data index in the read message */
+    uint32_t outSampleIdx = 0; /*! Data index in the written buffer */
+    uint32_t timeSamplesNum;
+    int16_t rawFloat;
+
+    if (downsamplingFlag) {
+        timeSamplesNum = samplesNum/totalChannelsNum;
+        for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
+            if (++downsamplingOffset >= selectedDownsamplingRatio) {
+                downsamplingOffset = 0;
+                for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
+                    rawFloat = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
+#ifdef FILTER_CLIP_NEEDED
+                    xFlt = this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
+                    data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
+#else
+                    data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen));
+#endif
+                }
+
+                for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
+                    rawFloat = (int16_t)in[sampleIdx++];
+#ifdef FILTER_CLIP_NEEDED
+                    xFlt = this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
+                    data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
+#else
+                    data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen));
+#endif
+                }
+            }
+            else {
+                for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
+                    rawFloat = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
+                    this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
+                }
+
+                for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
+                    rawFloat = (int16_t)in[sampleIdx++];
+                    this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
+                }
+            }
+
+            if (iirOff < 1) {
+                iirOff = IIR_ORD;
+
+            } else {
+                iirOff--;
+            }
+        }
+
+    }
+    else if (rawDataFilterActiveFlag) {
+        timeSamplesNum = samplesNum/totalChannelsNum;
+        for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
+            for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
+                rawFloat = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
+#ifdef FILTER_CLIP_NEEDED
+                xFlt = this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen);
+                data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
+#else
+                data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(voltageChannelIdx, (double)rawFloat, iirVNum, iirVDen));
+#endif
+            }
+
+            for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
+                rawFloat = (int16_t)in[sampleIdx++];
+#ifdef FILTER_CLIP_NEEDED
+                xFlt = this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen);
+                data[outSampleIdx++] = (int16_t)round(xFlt > SHORT_MAX ? SHORT_MAX : (xFlt < SHORT_MIN ? SHORT_MIN : xFlt));
+#else
+                data[outSampleIdx++] = (int16_t)round(this->applyRawDataFilter(currentChannelIdx+voltageChannelsNum, (double)rawFloat, iirINum, iirIDen));
+#endif
+            }
+
+            if (iirOff < 1) {
+                iirOff = IIR_ORD;
+
+            } else {
+                iirOff--;
+            }
+        }
+    }
+    else {
+        timeSamplesNum = samplesNum/totalChannelsNum;
+        for (uint32_t idx = 0; idx < timeSamplesNum; idx++) {
+            for (uint16_t voltageChannelIdx = 0; voltageChannelIdx < voltageChannelsNum; voltageChannelIdx++) {
+                data[outSampleIdx++] = ((int16_t)in[sampleIdx++])-ccLiquidJunctionVectorApplied[voltageChannelIdx];
+            }
+
+            for (uint16_t currentChannelIdx = 0; currentChannelIdx < currentChannelsNum; currentChannelIdx++) {
+                data[outSampleIdx++] = in[sampleIdx++];
+            }
+        }
+    }
+    return outSampleIdx;
 }
 
 ErrorCodes_t MessageDispatcher::getStoredMessage(RxOutput_t &rxOutput, int16_t * data, MsgTypeId_t type) {

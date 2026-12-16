@@ -2418,6 +2418,16 @@ protected:
     void deInitializeRawDataFilterVariables();
     void computeRawDataFilterCoefficients();
     double applyRawDataFilter(uint16_t channelIdx, double x, double * iirNum, double * iirDen);
+
+    /*! \brief Process the samples of an acquisition data message: liquid junction subtraction, raw data filter and downsampling.
+     *  \note The caller must hold ljMutex.
+     *
+     * \param in [in] Samples of the message, interleaved by time sample: voltage channels first, then current channels.
+     * \param samplesNum [in] Number of samples in \p in.
+     * \param data [out] Output buffer, written from its first element.
+     * \return Number of samples written to \p data.
+     */
+    uint32_t processAcquisitionData(const uint16_t * in, uint32_t samplesNum, int16_t * data);
     virtual void computeDataReadPolicy();
 
     uint32_t getSamplingRateModesNum();
