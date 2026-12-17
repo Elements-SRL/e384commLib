@@ -118,8 +118,9 @@ public:
         DeviceSubversion192Blm_EL03c_MB03Mez04 = 0x02,
         DeviceSubversion8Blm_EL03c_DigitalTester_PCBV01 = 0x03,
         DeviceSubversion8Blm_EL03c_DigitalTester_PCBV01b = 0x04,
-        DeviceSubversion192Blm_EL03c_MB03Mez05 = 0x05,
+        DeviceSubversion192Blm_EL03c_MB03Mez06 = 0x05,
         DeviceSubversion8Blm_EL08b_DigitalTester = 0x07,
+        DeviceSubversion192Blm_EL08b_MB03Mez06 = 0x08,
         DeviceSubversion192Blm_EL08b_MB02Mez03 = 0x09,
 
         /*! Subversions used for version = 0x0F */

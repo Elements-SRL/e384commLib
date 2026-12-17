@@ -1,7 +1,7 @@
-#include "emcr192blm_el03c_mb03_mez05_fw_v09.h"
+#include "emcr192blm_el03c_mb03_mez06_fw_v09.h"
 
-Emcr192Blm_EL03c_Mb03_Mez05_fw_v09::Emcr192Blm_EL03c_Mb03_Mez05_fw_v09(std::string di) :
-    Emcr192Blm_EL03c_Mb03_Mez05_fw_v07(di) {
+Emcr192Blm_EL03c_Mb03_Mez06_fw_v09::Emcr192Blm_EL03c_Mb03_Mez06_fw_v09(std::string di) :
+    Emcr192Blm_EL03c_Mb03_Mez06_fw_v07(di) {
 
     rxWordOffsets[RxMessageSyncStatus] = rxWordOffsets[RxMessageOnTime] + rxWordLengths[RxMessageOnTime];
     rxWordLengths[RxMessageSyncStatus] = 2;

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.27) # ftdi_utils >= 1.6 exports $<COMPILE_ONLY:...>
 
 project(e384commlib
-    VERSION 0.50.1
+    VERSION 0.50.2
     LANGUAGES CXX
 )
 
@@ -83,9 +83,10 @@ set(LIB_SOURCES
     src/devices/emcr192blm_el03c_mb03_mez04_fw_v06.cpp
     src/devices/emcr192blm_el03c_mb03_mez04_fw_v08.cpp
     src/devices/emcr192blm_el03c_mb03_mez04_fw_v09.cpp
-    src/devices/emcr192blm_el03c_mb03_mez05_fw_v07.cpp
-    src/devices/emcr192blm_el03c_mb03_mez05_fw_v09.cpp
-    src/devices/emcr192blm_el08b_mb02_mez03_fw_v05.cpp
+    src/devices/emcr192blm_el03c_mb03_mez06_fw_v07.cpp
+    src/devices/emcr192blm_el03c_mb03_mez06_fw_v09.cpp
+    src/devices/emcr192blm_el08b_mb03_mez06_fw_v09.cpp
+    src/devices/emcr192blm_el08b_mb02_mez03_fw_v09.cpp
     src/devices/emcr8blm_el03c_digbrd_fw_v01.cpp
     src/devices/emcr8blm_el08b_digbrd_fw_v01.cpp
     src/devices/emcr384nanopores.cpp

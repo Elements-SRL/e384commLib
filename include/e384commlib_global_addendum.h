@@ -1114,6 +1114,25 @@ typedef struct CalibrationParams {
         return false;
     }
 
+    const int clipSamplingMode(CalibrationTypes_t type, int samplingModeIdx) const {
+        switch (type) {
+        case CalTypesVcGainAdc:
+        case CalTypesVcOffsetAdc:
+        case CalTypesCcGainAdc:
+        case CalTypesCcOffsetAdc:
+            return samplingModeIdx;
+        case CalTypesVcGainDac:
+        case CalTypesVcGainODac:
+        case CalTypesVcOffsetDac:
+        case CalTypesRsCorrOffsetDac:
+        case CalTypesRShuntConductance:
+        case CalTypesCcGainDac:
+        case CalTypesCcOffsetDac:
+            return 0;
+        }
+        return 0;
+    }
+
     const CalibrationRanges_t& getRanges(CalibrationTypes_t type, int samplingModeIdx, int samplingRateIdx) const {
         if (samplingModeIdx < 0) {
             samplingModeIdx = 0;
@@ -1122,7 +1141,7 @@ typedef struct CalibrationParams {
             }
         }
         else {
-            return types[type].getRanges(samplingModeIdx);
+            return types[type].getRanges(clipSamplingMode(type, samplingModeIdx));
         }
         return rangeErr;
     }
@@ -1135,7 +1154,7 @@ typedef struct CalibrationParams {
             }
         }
         else {
-            return types[type].getValues(samplingModeIdx, rangeIdx);
+            return types[type].getValues(clipSamplingMode(type, samplingModeIdx), rangeIdx);
         }
         return vecErr;
     }
@@ -1148,7 +1167,7 @@ typedef struct CalibrationParams {
             }
         }
         else {
-            return types[type].getValue(samplingModeIdx, rangeIdx, channelIdx);
+            return types[type].getValue(clipSamplingMode(type, samplingModeIdx), rangeIdx, channelIdx);
         }
         return measErr;
     }
@@ -1161,7 +1180,7 @@ typedef struct CalibrationParams {
             }
         }
         else {
-            types[type].setValues(samplingModeIdx, rangeIdx, values);
+            types[type].setValues(clipSamplingMode(type, samplingModeIdx), rangeIdx, values);
         }
     }
 
@@ -1173,7 +1192,7 @@ typedef struct CalibrationParams {
             }
         }
         else {
-            types[type].setValue(samplingModeIdx, rangeIdx, channelIdx, value);
+            types[type].setValue(clipSamplingMode(type, samplingModeIdx), rangeIdx, channelIdx, value);
         }
     }
 
@@ -1185,7 +1204,7 @@ typedef struct CalibrationParams {
             }
         }
         else {
-            types[type].convertValue(samplingModeIdx, rangeIdx, channelIdx, prefix);
+            types[type].convertValue(clipSamplingMode(type, samplingModeIdx), rangeIdx, channelIdx, prefix);
         }
     }
 } CalibrationParams_t;
