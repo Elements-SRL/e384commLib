@@ -68,7 +68,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::stri
     voltageProtocolSinImplemented = true;
 
     protocolMaxItemsNum = 20;
-    protocolWordOffset = 72;
+    protocolWordOffset = 12;
     protocolItemsWordsNum = 12;
 
     /*! Current ranges */
@@ -766,7 +766,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::stri
 
     /*! DAC gain e offset */
     /*! VC Voltage gain */
-    doubleConfig.initialWord = 2057;
+    doubleConfig.initialWord = 2058;
     doubleConfig.initialBit = 0;
     doubleConfig.bitsNum = 16;
     doubleConfig.resolution = calibVcVoltageGainRange.step;
@@ -782,7 +782,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::stri
     /*! VC Voltage offset */
     calibVcVoltageOffsetCoders.resize(vcVoltageRangesNum);
     for (uint32_t rangeIdx = 0; rangeIdx < vcVoltageRangesNum; rangeIdx++) {
-        doubleConfig.initialWord = 2249;
+        doubleConfig.initialWord = 2250;
         doubleConfig.initialBit = 0;
         doubleConfig.bitsNum = 16;
         doubleConfig.resolution = calibVcVoltageOffsetRanges[rangeIdx].step;
@@ -798,7 +798,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::stri
 
     /*! ADC gain e offset */
     /*! VC current gain */
-    doubleConfig.initialWord = 2441;
+    doubleConfig.initialWord = 2442;
     doubleConfig.initialBit = 0;
     doubleConfig.bitsNum = 16;
     doubleConfig.resolution = calibVcCurrentGainRange.step;
@@ -814,7 +814,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::stri
     /*! VC current offset */
     calibVcCurrentOffsetCoders.resize(vcCurrentRangesNum);
     for (uint32_t rangeIdx = 0; rangeIdx < vcCurrentRangesNum; rangeIdx++) {
-        doubleConfig.initialWord = 2633;
+        doubleConfig.initialWord = 2634;
         doubleConfig.initialBit = 0;
         doubleConfig.bitsNum = 16;
         doubleConfig.resolution = calibVcCurrentOffsetRanges[rangeIdx].step;
@@ -833,7 +833,7 @@ Emcr192Blm_EL08b_Mb02_Mez03_fw_v09::Emcr192Blm_EL08b_Mb02_Mez03_fw_v09(std::stri
     doubleConfig.bitsNum = 16;
     calibRShuntConductanceCoders.resize(VCCurrentRangesNum);
     for (uint32_t rangeIdx = 0; rangeIdx < VCCurrentRangesNum; rangeIdx++) {
-        doubleConfig.initialWord = 2825;
+        doubleConfig.initialWord = 2826;
         doubleConfig.resolution = rRShuntConductanceCalibRange[rangeIdx].step;
         doubleConfig.minValue = rRShuntConductanceCalibRange[rangeIdx].min;
         doubleConfig.maxValue = rRShuntConductanceCalibRange[rangeIdx].max;
