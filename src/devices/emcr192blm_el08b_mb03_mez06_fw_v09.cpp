@@ -22,7 +22,25 @@ Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::Emcr192Blm_EL08b_Mb03_Mez06_fw_v09(std::stri
     rxWordOffsets[RxMessageDataLoad] = 0;
     rxWordLengths[RxMessageDataLoad] = (voltageChannelsNum+currentChannelsNum)*packetsPerFrame;
 
-    rxWordOffsets[RxMessageSpiDataLoad] = rxWordOffsets[RxMessageDataLoad] + rxWordLengths[RxMessageDataLoad];
+    rxWordOffsets[RxMessageDataHeader] = rxWordOffsets[RxMessageDataLoad] + rxWordLengths[RxMessageDataLoad];
+    rxWordLengths[RxMessageDataHeader] = 6;
+
+    rxWordOffsets[RxMessageDataTail] = 0xFFFF;
+    rxWordLengths[RxMessageDataTail] = 0xFFFF;
+
+    rxWordOffsets[RxMessageStatus] = rxWordOffsets[RxMessageDataHeader] + rxWordLengths[RxMessageDataHeader];
+    rxWordLengths[RxMessageStatus] = 2;
+
+    rxWordOffsets[RxMessageTemperature] = rxWordOffsets[RxMessageStatus] + rxWordLengths[RxMessageStatus];
+    rxWordLengths[RxMessageTemperature] = 2;
+
+    rxWordOffsets[RxMessageOnTime] = rxWordOffsets[RxMessageTemperature] + rxWordLengths[RxMessageTemperature];
+    rxWordLengths[RxMessageOnTime] = 2;
+
+    rxWordOffsets[RxMessageSyncStatus] = rxWordOffsets[RxMessageOnTime] + rxWordLengths[RxMessageOnTime];
+    rxWordLengths[RxMessageSyncStatus] = 2;
+
+    rxWordOffsets[RxMessageSpiDataLoad] = rxWordOffsets[RxMessageSyncStatus] + rxWordLengths[RxMessageSyncStatus];
     rxWordLengths[RxMessageSpiDataLoad] = 2;
 
     rxMaxWords = totalChannelsNum*packetsPerFrame; /*! \todo FCON da aggiornare se si aggiunge un pacchetto di ricezione più lungo del pacchetto dati */
@@ -70,6 +88,11 @@ Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::Emcr192Blm_EL08b_Mb03_Mez06_fw_v09(std::stri
     protocolMaxItemsNum = 20;
     protocolWordOffset = 12;
     protocolItemsWordsNum = 12;
+
+    onTimeRange.step = 0.25;
+    onTimeRange.max = onTimeRange.step*LUINT32_MAX;
+    onTimeRange.prefix = UnitPfxNone;
+    onTimeRange.unit = "s";
 
     /*! Current ranges */
     /*! VC */
@@ -155,6 +178,25 @@ Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::Emcr192Blm_EL08b_Mb03_Mez06_fw_v09(std::stri
     vcVoltageFiltersArray[VCVoltageFilter10kHz].prefix = UnitPfxKilo;
     vcVoltageFiltersArray[VCVoltageFilter10kHz].unit = "Hz";
     defaultVcVoltageFilterIdx = VCVoltageFilter26Hz;
+
+    /*! Temperature ranges */
+    temperatureChannelsNum = TemperatureChannelsNum;
+
+    temperatureChannelsNames.resize(temperatureChannelsNum);
+    temperatureChannelsNames[TemperatureSensor0] = "Sensor0";
+    temperatureChannelsNames[TemperatureSensor1] = "Sensor1";
+
+    temperatureChannelsRanges.resize(temperatureChannelsNum);
+    temperatureChannelsRanges[TemperatureSensor0].step = 0.25;
+    temperatureChannelsRanges[TemperatureSensor0].min = -8192.0;
+    temperatureChannelsRanges[TemperatureSensor0].max = temperatureChannelsRanges[TemperatureSensor0].min+temperatureChannelsRanges[TemperatureSensor0].step*USHORT_MAX;
+    temperatureChannelsRanges[TemperatureSensor0].prefix = UnitPfxNone;
+    temperatureChannelsRanges[TemperatureSensor0].unit = "°C";
+    temperatureChannelsRanges[TemperatureSensor1].step = 0.25;
+    temperatureChannelsRanges[TemperatureSensor1].min = -8192.0;
+    temperatureChannelsRanges[TemperatureSensor1].max = temperatureChannelsRanges[TemperatureSensor1].min+temperatureChannelsRanges[TemperatureSensor1].step*USHORT_MAX;
+    temperatureChannelsRanges[TemperatureSensor1].prefix = UnitPfxNone;
+    temperatureChannelsRanges[TemperatureSensor1].unit = "°C";
 
     /*! Current filters */
     /*! CC */
@@ -845,9 +887,22 @@ Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::Emcr192Blm_EL08b_Mb03_Mez06_fw_v09(std::stri
         }
     }
 
+    /*! Spi */
+    boolConfig.initialWord = 3022;
+    boolConfig.initialBit = 0;
+    boolConfig.bitsNum = 8;
+    spiCommandCoder = new BoolArrayCoder(boolConfig);
+
+    boolConfig.initialWord = 3023;
+    boolConfig.initialBit = 0;
+    boolConfig.bitsNum = 32;
+    spiDataLoadCoder = new BoolArrayCoder(boolConfig);
+
     /*! Default status */
     txStatus->init(txDataWords);
     txStatus->encodingWords[0] = 0x4000; // data real
+    txStatus->encodingWords[1] = 0xFF00; // fans on max speed
+    txStatus->encodingWords[9] = 0x000A;
 }
 
 ErrorCodes_t Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::initializeHW() {
@@ -856,4 +911,32 @@ ErrorCodes_t Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::initializeHW() {
     this->sendCommands();
 
     return Success;
+}
+
+ErrorCodes_t Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::setCoolingFansSpeed(Measurement_t speed, bool applyFlag) {
+    fanTrimmerCoder->encode(fanV2R(fanW2V(speed)).value, txStatus);
+    if (applyFlag) {
+        this->stackOutgoingMessage(txStatus);
+    }
+    return Success;
+}
+
+ErrorCodes_t Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::getCoolingFansSpeedRange(RangedMeasurement_t &range) {
+    range = {0.0, fanTrimmerWMax.value, 10.0, fanTrimmerWMax.prefix, fanTrimmerWMax.unit};
+    return Success;
+}
+
+Measurement_t Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::fanV2R(Measurement_t V) {
+    V.convertValue(fanTrimmerVRef.prefix);
+    return fanTrimmerRf*(V.value/fanTrimmerVRef.value-1.0);
+}
+
+Measurement_t Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::fanW2V(Measurement_t W) {
+    W.convertValue(fanTrimmerWMax.prefix);
+    return fanTrimmerVMax*(W.value/fanTrimmerWMax.value);
+}
+
+Measurement_t Emcr192Blm_EL08b_Mb03_Mez06_fw_v09::fanRT2W(Measurement_t RT) {
+    RT.convertValue(fanTrimmerRTMin.prefix);
+    return RT.value > 0.5*(fanTrimmerRTMax.value+fanTrimmerRTOff.value) ? fanTrimmerWMax*0.0 : fanTrimmerWMax+(fanTrimmerWMin-fanTrimmerWMax)*(RT.value-fanTrimmerRTMin.value)/(fanTrimmerRTMax.value-fanTrimmerRTMin.value);
 }
