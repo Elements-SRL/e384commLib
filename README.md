@@ -77,7 +77,7 @@ Changes of the raw data filter with respect to the versions before e384filters:
 - `-DE384COMMLIB_BUILD_TESTS=ON` builds the tests; run them with `ctest --test-dir <build dir> --output-on-failure`. `md_regression` compares the acquisition data path with golden outputs captured with the previous implementation (`tests/golden`).
 - `-DE384COMMLIB_BUILD_BENCHMARKS=ON` builds `bench_filters` (run it from a Release build).
 
-The vendor libraries (FTD2XX.dll, MPSSE.dll, okFrontPanel.dll, e384_cyusb.dll) are searched first in the folder of the module that contains the e384commlib (the executable, or e384commlib_labview.dll for the LabVIEW wrapper), then in System32. The PATH is never used.
+The vendor libraries (FTD2XX.dll, MPSSE.dll, okFrontPanel.dll, e384_cyusb.dll) are searched first in the folder of the module that contains the e384commlib (the executable, or e384commlib_labview.dll for the LabVIEW wrapper), then in System32. `okFrontPanel.dll` is also searched, before System32, in the folder where the FrontPanel driver installer puts it (`<Program Files>\Opal Kelly\FrontPanelUSB\API\lib\x64`). The first copy found is used: a copy that is found but cannot be loaded is reported as an error, the next folders are not tried. The PATH is never used.
 
 ## Environment variables
 The CMake project finds the dependencies through these environment variables:
@@ -112,7 +112,7 @@ The LabVIEW wrapper `e384commlib_labview.dll` exposes the e384commlib as C funct
 
 Elements provides these libraries together with the devices: contact Elements support if you do not have them.
 
-Put them **in the same folder as `e384commlib_labview.dll`**. System32 is also searched (the FTDI driver usually installs `FTD2XX.dll` there).
+Put them **in the same folder as `e384commlib_labview.dll`**. System32 is also searched (the FTDI driver usually installs `FTD2XX.dll` there). `okFrontPanel.dll` is also found in the folder of the FrontPanel driver installer, so with the Opal Kelly driver installed no copy is needed.
 The PATH is not used: a library that is only in a folder listed in the PATH is not found.
 
 When you build a LabVIEW application (Application Builder), add the vendor libraries to the build and give them the same destination folder as `e384commlib_labview.dll` (by default the `data` folder).

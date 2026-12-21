@@ -7,6 +7,7 @@
 #include <windows.h> /*! Must be included before cfgmgr32.h */
 #include <cfgmgr32.h>
 #include <delayimp.h>
+#include <shlobj.h>
 
 #include <cstdio>
 #include <cstring>
@@ -16,6 +17,9 @@
 #include <vector>
 
 #pragma comment(lib, "cfgmgr32.lib")
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "uuid.lib")
 
 /*! Defined in cfgmgr32.h only for recent Windows SDK targets: same value as the SDK */
 #ifndef CM_GETIDLIST_FILTER_PRESENT
@@ -44,6 +48,9 @@ constexpr const wchar_t * OpalKellyVidPattern = L"VID_151F";
 /*! Must be the same name the import library okFrontPanel.lib uses and /DELAYLOAD names in CMakeLists.txt */
 constexpr const wchar_t * DllName = L"okFrontPanel.dll";
 constexpr const char * DllNameAnsi = "okFrontPanel.dll";
+
+/*! Folder where the FrontPanel driver are installed (FrontPanelUSB-DriverOnly) */
+constexpr const wchar_t * OpalKellyApiSubfolder = L"Opal Kelly\\FrontPanelUSB\\API\\lib\\x64";
 
 /*! Any object of this module: its address tells GetModuleHandleExW which module contains e384commLib */
 const int moduleMarker = 0;
@@ -94,13 +101,39 @@ std::filesystem::path folderOfThisModule() {
     }
 }
 
-/*! Loads okFrontPanel.dll: first next to the module of e384commLib, then from System32.
+/*! Folder where the FrontPanel driver installer puts okFrontPanel.dll, e.g.
+ *  "C:\Program Files\Opal Kelly\FrontPanelUSB\API\lib\x64". The Program Files folder is asked to
+ *  Windows (it may be on another drive), as the installers do. Empty if it cannot be found. */
+std::filesystem::path opalKellyApiFolder() {
+    PWSTR programFiles = nullptr;
+    const HRESULT result = SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &programFiles);
+    std::filesystem::path folder;
+    if (SUCCEEDED(result) && programFiles != nullptr) {
+        folder = std::filesystem::path(programFiles) / OpalKellyApiSubfolder;
+    }
+    CoTaskMemFree(programFiles); /*!< Required also on failure; accepts nullptr */
+    return folder;
+}
+
+/*! Loads okFrontPanel.dll from the first of these folders that contains it:
+ *  1. the folder of the module of e384commLib (copy shipped with the program);
+ *  2. the folder of the FrontPanel driver installer (opalKellyApiFolder);
+ *  then from System32. A file that is found but cannot be loaded is an error: the next folders
+ *  are not tried, so that a broken copy is not hidden.
  *  On failure returns nullptr and writes the reason in error. */
 HMODULE openDll(std::string &error) {
-    std::filesystem::path folder = folderOfThisModule();
+    std::vector <std::filesystem::path> folders;
+    const std::filesystem::path moduleFolder = folderOfThisModule();
+    if (!moduleFolder.empty()) {
+        folders.push_back(moduleFolder);
+    }
+    const std::filesystem::path vendorFolder = opalKellyApiFolder();
+    if (!vendorFolder.empty()) {
+        folders.push_back(vendorFolder);
+    }
 
-    if (!folder.empty()) {
-        std::filesystem::path fullPath = folder / DllName;
+    for (const std::filesystem::path &folder : folders) {
+        const std::filesystem::path fullPath = folder / DllName;
         std::error_code existsError;
         if (std::filesystem::exists(fullPath, existsError)) {
             /*! LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR: the dependencies of the DLL (MSVC runtime) are
@@ -118,7 +151,11 @@ HMODULE openDll(std::string &error) {
     HMODULE module = LoadLibraryExW(DllName, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (module == nullptr) {
         const DWORD errorCode = GetLastError();
-        error = "okFrontPanel.dll not found in " + (folder.empty() ? std::string("the application folder") : pathToText(folder))
+        std::string searched;
+        for (const std::filesystem::path &folder : folders) {
+            searched += (searched.empty() ? "" : ", ") + pathToText(folder);
+        }
+        error = "okFrontPanel.dll not found in " + (searched.empty() ? std::string("the application folder") : searched)
                 + " nor in System32 (" + windowsErrorText(errorCode) + ")";
     }
     return module;
