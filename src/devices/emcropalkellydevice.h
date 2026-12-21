@@ -161,6 +161,10 @@ public:
      *  details: last loading error (see OkFrontPanelWrapper::getLastLoadError). */
     static ErrorCodes_t getDriverStatus(std::string &details);
 
+    /*! \brief USB speed of a plugged in device, read without connecting to it (see MessageDispatcher::getUsbSpeedStatus).
+     *  \return ErrorNotConnectedToUsb3 below SuperSpeed (details: message for the user). */
+    static ErrorCodes_t getUsbSpeedStatus(std::string deviceId, UsbSpeed_t &speed, std::string &details);
+
     ErrorCodes_t setCalibrationMode(bool calibModeFlag) override;
 
     virtual ErrorCodes_t okMoveCalibrationEepromToRams() override;

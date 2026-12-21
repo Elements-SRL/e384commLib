@@ -136,6 +136,25 @@ E384COMMLIBSHARED_EXPORT
 ErrorCodes_t getOkDriverStatus(
         E384CL_ARGOUT LStrHandle * details);
 
+/*! \brief Checks the USB speed of a plugged in device, before connecting to it.
+ *  \note Available only for Opal Kelly devices, which need USB 3 SuperSpeed to acquire data reliably.
+ *  The check does not connect to the device and does not prevent the connection: call it before connectDevice
+ *  to warn the user and let them choose whether to connect anyway. Do not call it on the connected device.
+ *
+ * \param deviceId [in] Device ID of the device to check.
+ * \param speed [out] USB speed the device is connected at, as UsbSpeed_t (UsbSpeedUnknown if not available).
+ * \param details [out] Message for the user when the speed is too low, empty otherwise.
+ * \return ErrorNotConnectedToUsb3 if the device is connected below USB 3 SuperSpeed,
+ *  Success if it is connected at SuperSpeed or the speed is not available,
+ *  ErrorFeatureNotImplemented for devices without this check, other error codes if the check cannot be done.
+ */
+E384COMMLIB_NAME_MANGLING
+E384COMMLIBSHARED_EXPORT
+ErrorCodes_t getUsbSpeedStatus(
+        E384CL_ARGIN LStrHandle deviceId,
+        E384CL_ARGOUT uint16_t &speed,
+        E384CL_ARGOUT LStrHandle * details);
+
 /*! \brief Connects to a specific device
  * Calling this method if a device is already connected will return an error code.
  *

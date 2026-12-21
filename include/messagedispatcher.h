@@ -178,6 +178,24 @@ public:
      */
     static ErrorCodes_t getOkDriverStatus(std::string &details);
 
+    /*! \brief Checks the USB speed of a plugged in device, before connecting to it.
+     *  \note Available only for Opal Kelly devices, which need USB 3 SuperSpeed to acquire data reliably.
+     *  The check does not connect to the device and does not prevent the connection: the application
+     *  can warn the user and let them choose whether to connect anyway.
+     *  The device is opened for a moment: do not call this method on a device that is already connected.
+     *
+     * \param deviceId [in] Device ID of the device to check.
+     * \param speed [out] USB speed the device is connected at, UsbSpeedUnknown if not available.
+     * \param details [out] Message for the user when the speed is too low, empty otherwise.
+     * \return ErrorNotConnectedToUsb3 if the device is connected below USB 3 SuperSpeed,
+     *  Success if it is connected at SuperSpeed or the device does not report its speed (speed = UsbSpeedUnknown),
+     *  ErrorFeatureNotImplemented for devices without this check (UDB, FTDI, demo devices),
+     *  ErrorOkDriverNotFound if okFrontPanel.dll cannot be loaded,
+     *  ErrorDeviceConnectionFailed if the device cannot be opened (e.g. it is in use),
+     *  ErrorDeviceTypeNotRecognized if the device is not recognized.
+     */
+    static ErrorCodes_t getUsbSpeedStatus(std::string deviceId, UsbSpeed_t &speed, std::string &details);
+
     /*! \brief Lists all plugged in devices.
      *
      * \param deviceIds [out] List of plugged in devices IDs.

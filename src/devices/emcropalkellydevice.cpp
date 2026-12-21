@@ -685,6 +685,62 @@ ErrorCodes_t EmcrOpalKellyDevice::getDriverStatus(std::string &details) {
     return ret;
 }
 
+ErrorCodes_t EmcrOpalKellyDevice::getUsbSpeedStatus(std::string deviceId, UsbSpeed_t &speed, std::string &details) {
+    speed = UsbSpeedUnknown;
+    details.clear();
+
+    /*! The DEMO devices are not USB devices */
+    if (deviceId.starts_with("DEMO")) {
+        return ErrorFeatureNotImplemented;
+    }
+
+    /*! okCFrontPanel needs okFrontPanel.dll */
+    if (!OkFrontPanelWrapper::load()) {
+        return ErrorOkDriverNotFound;
+    }
+
+    /*! Opening the device does not configure the FPGA: the check is quick and changes nothing on the device.
+     *  The result is not cached (unlike getDeviceTuple): the user can move the device to another port and check again. */
+    okCFrontPanel okDev;
+    if (okDev.OpenBySerial(deviceId) != okCFrontPanel::NoError) {
+        return ErrorDeviceConnectionFailed; /*!< e.g. already opened by this or another application */
+    }
+    okTDeviceInfo info;
+    okCFrontPanel::ErrorCode infoError = okDev.GetDeviceInfo(&info);
+    okDev.Close();
+    if (infoError != okCFrontPanel::NoError) {
+        return ErrorDeviceConnectionFailed;
+    }
+
+    switch (info.usbSpeed) {
+    case OK_USBSPEED_FULL:
+        speed = UsbSpeedFull;
+        break;
+
+    case OK_USBSPEED_HIGH:
+        speed = UsbSpeedHigh;
+        break;
+
+    case OK_USBSPEED_SUPER:
+        speed = UsbSpeedSuper;
+        break;
+
+    default:
+        /*! Speed not reported (OK_USBSPEED_UNKNOWN): nothing to warn about */
+        return Success;
+    }
+
+    if (speed == UsbSpeedSuper) {
+        return Success;
+    }
+
+    const std::string speedText = (speed == UsbSpeedFull ? "USB 1.1 Full Speed (12 Mb/s)" : "USB 2.0 High Speed (480 Mb/s)");
+    details = "The device is connected at " + speedText + ". "
+            "It needs a USB 3 SuperSpeed connection to acquire data reliably: "
+            "connect it directly to a USB 3 port of the computer with a USB 3 cable, without hubs or extension cables.";
+    return ErrorNotConnectedToUsb3;
+}
+
 ErrorCodes_t EmcrOpalKellyDevice::setCalibrationMode(bool) {
     return Success;
 }
@@ -885,11 +941,8 @@ ErrorCodes_t EmcrOpalKellyDevice::startCommunication(std::string fwPath) {
     if (error != okCFrontPanel::NoError) {
         return ErrorDeviceConnectionFailed;
     }
-    // okTDeviceInfo info;
-    // dev->GetDeviceInfo(&info);
-    // if (info.deviceInterface != OK_INTERFACE_USB3) {
-    //     return ErrorNotConnectedToUsb3;
-    // }
+    /*! The USB speed is not checked here: the application checks it before connecting
+     *  (MessageDispatcher::getUsbSpeedStatus) and lets the user choose */
 
     if (dev->IsFrontPanelEnabled()) {
         return Success;
