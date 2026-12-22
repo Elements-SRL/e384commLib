@@ -25,6 +25,9 @@ namespace {
 /*! Any object of this module: its address tells GetModuleHandleExW which module contains e384commLib */
 const int moduleMarker = 0;
 
+/*! Relative to the Program Files folder. */
+constexpr const wchar_t * ElementsLibrariesSubfolder = L"Elements\\Libraries";
+
 /*! Asks Windows for the instance ids of the USB devices currently plugged in.
  *  The answer is a single buffer with all the ids one after the other, each terminated by '\0',
  *  and an extra '\0' at the end, e.g. "USB\VID_3523&PID_00F0\123\0USB\VID_046D...\0\0".
@@ -106,6 +109,18 @@ std::filesystem::path programFilesFolder() {
     }
     CoTaskMemFree(programFiles); /*!< Required also on failure; accepts nullptr */
     return folder;
+}
+
+std::filesystem::path elementsLibrariesFolder() {
+    const std::filesystem::path programFiles = programFilesFolder();
+    if (programFiles.empty()) {
+        return {};
+    }
+    return programFiles / ElementsLibrariesSubfolder;
+}
+
+std::vector <std::filesystem::path> defaultFolders() {
+    return {folderOfThisModule(), elementsLibrariesFolder()};
 }
 
 HMODULE loadFromFolders(const wchar_t *dllName, const std::vector <std::filesystem::path> &folders, std::string &error) {

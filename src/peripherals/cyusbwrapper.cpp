@@ -53,10 +53,11 @@ constexpr const wchar_t * Fx3BootloaderPattern = L"VID_04B4&PID_00F3";  /*!< FX3
 
 constexpr const wchar_t * DllName = L"e384_cyusb.dll";
 
-/*! Loads e384_cyusb.dll: first next to the module of e384commLib, then from System32
- *  (see LibraryLoader::loadFromFolders). On failure returns nullptr and writes the reason in error. */
+/*! Loads e384_cyusb.dll: first next to the module of e384commLib, then from the Elements libraries
+ *  folder, then from System32 (see LibraryLoader::defaultFolders and loadFromFolders).
+ *  On failure returns nullptr and writes the reason in error. */
 HMODULE openDll(std::string &error) {
-    return LibraryLoader::loadFromFolders(DllName, {LibraryLoader::folderOfThisModule()}, error);
+    return LibraryLoader::loadFromFolders(DllName, LibraryLoader::defaultFolders(), error);
 }
 
 /*! Resolves one function. If it is missing, appends its name to missingNames. */

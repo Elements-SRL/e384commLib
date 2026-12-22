@@ -32,6 +32,17 @@ std::filesystem::path folderOfThisModule();
  *  that Inno Setup calls {commonpf64}. Empty if it cannot be found. */
 std::filesystem::path programFilesFolder();
 
+/*! Folder where the Elements driver installer puts the vendor libraries that have no folder of their
+ *  own, e.g. "C:\Program Files\Elements\Libraries". Must match the folder used by
+ *  the installer and by ftdi_utils (elementsLibrariesFolder in ftdilibraries.cpp).
+ *  Empty if the Program Files folder cannot be found. */
+std::filesystem::path elementsLibrariesFolder();
+
+/*! Folders searched for every vendor library, in this order:
+ *  1. folderOfThisModule(): a copy shipped with the program always wins;
+ *  2. elementsLibrariesFolder(). */
+std::vector <std::filesystem::path> defaultFolders();
+
 /*! Loads dllName from the first of folders that contains it, otherwise from System32.
  *  Empty folders are skipped. A file that is found but cannot be loaded (wrong architecture,
  *  missing dependency) is an error: the next folders are not tried, so that a broken copy is not

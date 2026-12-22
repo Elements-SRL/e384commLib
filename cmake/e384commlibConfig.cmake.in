@@ -10,7 +10,7 @@ cmake_path(SET IIR1_PATH_CMAKE "$ENV{IIR1_PATH}")
 list(APPEND CMAKE_PREFIX_PATH "${IIR1_PATH_CMAKE}")
 include(CMakeFindDependencyMacro)
 
-find_dependency(ftdi_utils 1.6.1 CONFIG)
+find_dependency(ftdi_utils 1.10.0 CONFIG)
 find_dependency(FrontPanel)
 find_dependency(tomlpp)
 find_dependency(iir 1.11 CONFIG) # e384commlib::e384filters links iir::iir_static

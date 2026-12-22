@@ -58,12 +58,14 @@ std::filesystem::path opalKellyApiFolder() {
 }
 
 /*! Loads okFrontPanel.dll from the first of these folders that contains it:
- *  1. the folder of the module of e384commLib (copy shipped with the program);
+ *  1. the folder of the module of e384commLib, then the Elements libraries folder (LibraryLoader::defaultFolders);
  *  2. the folder of the FrontPanel driver installer (opalKellyApiFolder);
  *  then from System32 (see LibraryLoader::loadFromFolders).
  *  On failure returns nullptr and writes the reason in error. */
 HMODULE openDll(std::string &error) {
-    return LibraryLoader::loadFromFolders(DllName, {LibraryLoader::folderOfThisModule(), opalKellyApiFolder()}, error);
+    std::vector <std::filesystem::path> folders = LibraryLoader::defaultFolders();
+    folders.push_back(opalKellyApiFolder());
+    return LibraryLoader::loadFromFolders(DllName, folders, error);
 }
 
 /*! Details of a delay-load failure, filled by the exception filter */
