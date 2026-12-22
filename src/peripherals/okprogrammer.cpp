@@ -4,35 +4,31 @@ OkProgrammer::OkProgrammer() {
 
 }
 
-void OkProgrammer::connect(std::string serial, bool flag) {
+bool OkProgrammer::connect(std::string serial, bool flag) {
     if (flag) {
-        dev.OpenBySerial(serial);
+        return dev.OpenBySerial(serial) == okCFrontPanel::NoError && dev.IsOpen();
     }
     else {
         dev.Close();
+        return true;
     }
 }
 
-void OkProgrammer::getDeviceInfo(InfoStruct_t &info) {
-    unsigned char * buffer = nullptr;
-    buffer = new unsigned char[OK_INFO_SIZE];
-    readFlashBlock(BlockInfo, buffer);
-
-    uint16_t * buffer16 = (uint16_t *)buffer;
-
-    info.deviceVersion = buffer16[0];
-    info.deviceSubVersion = buffer16[1];
-    info.fpgaFwVersion.major = buffer16[2];
-    info.fpgaFwVersion.minor = buffer16[3];
-    info.fpgaFwVersion.patch = buffer16[4];
-
-    auto userInfoOffset = OK_USER_INFO_ADDRESS-OK_INFO_ADDRESS;
-    info.userInfo.resize(OK_USER_INFO_SIZE);
-    for (int k = 0; k < OK_USER_INFO_SIZE; k++) {
-        info.userInfo[k] = buffer[k+userInfoOffset];
+bool OkProgrammer::getDeviceInfo(InfoStruct_t &info) {
+    /*! A failed read must not be interpreted: the buffer would not contain the sector */
+    if (!dev.IsOpen()) {
+        OkInfo::setUndefined(info);
+        return false;
     }
 
-    delete [] buffer;
+    std::vector <unsigned char> buffer(OK_INFO_SIZE, 0xFF);
+    if (!readFlashBlock(BlockInfo, buffer.data())) {
+        OkInfo::setUndefined(info);
+        return false;
+    }
+
+    OkInfo::parseInfoSector(std::span <const uint8_t> (buffer.data(), buffer.size()), info);
+    return true;
 }
 
 // void OkProgrammer::programFlashBlock(FlashBlock_t block, char * buffer, unsigned int length) {
@@ -116,11 +112,11 @@ void OkProgrammer::getDeviceInfo(InfoStruct_t &info) {
 //     return rlen;
 // }
 
-void OkProgrammer::readFlashBlock(FlashBlock_t block, unsigned char * buffer) {
+bool OkProgrammer::readFlashBlock(FlashBlock_t block, unsigned char * buffer) {
     unsigned int startAddress = getStartAddress(block);
     unsigned int length = getRequiredLength(block);
 
-    dev.FlashRead(startAddress, length, buffer);
+    return dev.FlashRead(startAddress, length, buffer) == okCFrontPanel::NoError;
 }
 
 // void UdbProgrammer::eraseFlashBlock(UdbUtils::FlashBlock_t block) {

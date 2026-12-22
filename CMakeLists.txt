@@ -150,6 +150,7 @@ set(LIB_SOURCES
     src/model/channelmodel.cpp
     src/calibration/tomlcalibrationmanager.cpp
     src/calibration/csvcalibrationmanager.cpp
+    src/peripherals/okinfo.cpp
     src/peripherals/okprogrammer.cpp
     src/peripherals/udbprogrammer.cpp
     src/peripherals/udbutils.cpp
@@ -233,7 +234,7 @@ include(${TOML_PP_PATH_CMAKE}/cmake/Findtomlpp.cmake)
 cmake_path(SET FTDI_UTILS_PATH_CMAKE "$ENV{FTDI_UTILS_PATH}")
 list(APPEND CMAKE_PREFIX_PATH "${FTDI_UTILS_PATH_CMAKE}")
 
-find_package(ftdi_utils 1.6.1 REQUIRED CONFIG)
+find_package(ftdi_utils 1.10.0 REQUIRED CONFIG)
 
 target_link_libraries(${TARGET_NAME}
     PUBLIC
