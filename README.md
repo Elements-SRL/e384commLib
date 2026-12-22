@@ -28,7 +28,7 @@ Expect in future relases a driver only installer to be provided.
 
 ## Dependencies
 The e384commlib requires the following libraries:
-- `ftdi_utils` 1.6.1 or newer for the handling of FTDI based devices [here](https://github.com/Elements-SRL/ftdi_utils/): it loads the FTDI libraries (FTD2XX.dll, MPSSE.dll) at runtime, only when an FTDI device is used. Only the libMPSSE headers are needed to build.
+- `ftdi_utils` 1.10.0 or newer for the handling of FTDI based devices [here](https://github.com/Elements-SRL/ftdi_utils/): it loads the FTDI libraries (FTD2XX.dll, MPSSE.dll) at runtime, only when an FTDI device is used. Only the libMPSSE headers are needed to build. It also provides the decoder of the device info of both FTDI and Opal Kelly devices (see [Device identification](#device-identification)).
 - `okFrontPanel.dll` as part of FrontPanel driver for the handling of Opal Kelly based devices: linked with /DELAYLOAD (MSVC) and loaded only when an Opal Kelly device is used [visit opalkelly.com](https://pins.opalkelly.com/downloads?ucacid=1617031807.247011)
 - `e384_cyusb.dll` for the handling of UDB devices (Cypress FX3): loaded at runtime, only when a UDB device is used. It is not needed to build the e384commlib, and the EZ-USB FX3 SDK is not needed either.
 - `toml++` for toml files parsing [here](https://github.com/marzer/tomlplusplus/)
@@ -74,7 +74,7 @@ Changes of the raw data filter with respect to the versions before e384filters:
 - the order can be selected with `setRawDataFilter(cutoffFrequency, lowPassFlag, order, activeFlag)` (maximum given by `getMaxRawDataFilterOrderFeature`); the 3-argument overload is 1st order, as before.
 
 ### Tests and benchmark
-- `-DE384COMMLIB_BUILD_TESTS=ON` builds the tests; run them with `ctest --test-dir <build dir> --output-on-failure`. `md_regression` compares the acquisition data path with golden outputs captured with the previous implementation (`tests/golden`).
+- `-DE384COMMLIB_BUILD_TESTS=ON` builds the tests; run them with `ctest --test-dir <build dir> --output-on-failure`. `md_regression` compares the acquisition data path with golden outputs captured with the previous implementation (`tests/golden`). `okinfo_tests` checks the interpretation of the Opal Kelly info sector (no device needed).
 - `-DE384COMMLIB_BUILD_BENCHMARKS=ON` builds `bench_filters` (run it from a Release build).
 
 The vendor libraries (FTD2XX.dll, MPSSE.dll, okFrontPanel.dll, e384_cyusb.dll) are searched first in the folder of the module that contains the e384commlib (the executable, or e384commlib_labview.dll for the LabVIEW wrapper), then in System32. The PATH is never used.
@@ -140,6 +140,18 @@ Recommended sequence:
 | `not found in <folder> nor in System32`, or `cannot load FTD2XX.dll` / `cannot load MPSSE.dll` without a folder | The library is missing | Copy it next to `e384commlib_labview.dll` |
 | `cannot load <full path>: error 126` | The library is there, but a library it needs is missing | Install the Visual C++ Redistributable 2015-2022 x64 |
 | `does not export`, `has version` or `has API version` | The library is too old or does not match this release | Use the library provided by Elements for this release |
+
+## Device identification
+FTDI and Opal Kelly devices are recognized from the tuple (product version, product subversion, fw version) stored in their info memory. Since 0.52.0 two layouts are read, in this order:
+
+1. the **"ELNF" info block**, layout 1, written by nvmtool (peripheralGUI, format in `docs/info-format.md` there), decoded by `InfoLayout::decode()` of ftdi_utils 1.10.0 for both device families;
+2. the **legacy layout**, as before:
+   - FTDI: EEPROM words `0x74` (version, subversion) and `0x75` (fw major). Read by ftdi_utils (`FtdiEeprom56`), after any result other than a valid block;
+   - Opal Kelly: six u16 at offset 0 of the info sector (`0x100000`). Read only when the sector **does not start with the magic**. When the magic is there but the block is not valid (CRC, layout version, ...), the legacy info no longer exists and the device is reported as not recognized.
+
+The device type tables compare the fw **major** only; `getDeviceInfo` returns also the minor and patch read from the block (0 for the FTDI devices with the legacy info). `userInfo` (Opal Kelly, `0x108000`) is read as before with both layouts.
+
+The tuple of a device is cached only when it was read: a device busy, disconnected or without its vendor library is read again at the next call.
 
 ## Testing without a device
 Create an empty file named `e384_DEMO.pls` in your user folder (`%USERPROFILE%`) and restart LabVIEW (the file is checked only once, when the library is first used). `detectDevices` then lists also some demo devices, among them these test devices, which only check that the vendor library can be loaded (they produce no data):
