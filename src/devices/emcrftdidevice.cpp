@@ -356,9 +356,14 @@ DeviceTuple_t EmcrFtdiDevice::getDeviceTuple(std::string deviceId) {
     switch (ftdiEepromId) {
     case FtdiEepromId56:
         tuple = FtdiEeprom56(deviceId).getDeviceTuple();
+        if (tuple.source == DeviceTupleSourceNone) {
+            /*! Nothing could be read (device busy, FTDI library missing, ...): not cached, the next call retries */
+            return tuple;
+        }
         break;
 
     case FtdiEepromIdDemo:
+        /*! Fixed values */
         tuple = FtdiEepromDemo(deviceId).getDeviceTuple();
         break;
     }

@@ -872,12 +872,20 @@ OkProgrammer::InfoStruct_t EmcrOpalKellyDevice::getDeviceTuple(std::string devic
             tuple.fpgaFwVersion.minor = 0;
             tuple.fpgaFwVersion.patch = 0;
             tuple.userInfo.clear();
+            /*! Not cached: the DLL may become available later */
+            return tuple;
         }
-        else {
-            OkProgrammer * programmer = new OkProgrammer;
-            programmer->connect(deviceId, true);
-            programmer->getDeviceInfo(tuple);
-            programmer->connect(deviceId, false);
+
+        OkProgrammer programmer;
+        bool readOk = false;
+        if (programmer.connect(deviceId, true)) {
+            readOk = programmer.getDeviceInfo(tuple);
+            programmer.connect(deviceId, false);
+        }
+        if (!readOk) {
+            /*! Not cached: the device may be busy or disconnected only temporarily */
+            OkInfo::setUndefined(tuple);
+            return tuple;
         }
     }
 
