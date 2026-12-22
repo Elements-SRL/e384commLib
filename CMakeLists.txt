@@ -154,6 +154,7 @@ set(LIB_SOURCES
     src/peripherals/okprogrammer.cpp
     src/peripherals/udbprogrammer.cpp
     src/peripherals/udbutils.cpp
+    src/peripherals/libraryloader.cpp
     src/peripherals/cyusbwrapper.cpp
     src/peripherals/okfrontpanelwrapper.cpp
 )
@@ -245,11 +246,12 @@ target_link_libraries(${TARGET_NAME}
 )
 
 # CyAPI (Cypress FX3 SDK) is no longer linked: the UDB devices use e384_cyusb.dll, loaded at
-# runtime (src/peripherals/cyusbwrapper.cpp). cfgmgr32 is the Windows API used to check whether
-# a UDB device is plugged in before loading the DLL.
+# runtime (src/peripherals/cyusbwrapper.cpp). The Windows libraries are used by
+# src/peripherals/libraryloader.cpp, shared by the wrappers of the vendor DLLs: cfgmgr32 to check
+# whether a device is plugged in before loading a DLL, shell32/ole32/uuid to find the Program Files folder.
 target_link_libraries(${TARGET_NAME}
     PRIVATE
-    $<$<PLATFORM_ID:Windows>:cfgmgr32>
+    $<$<PLATFORM_ID:Windows>:cfgmgr32 shell32 ole32 uuid>
 )
 
 # FrontPanel (okFrontPanel.dll) is delay-loaded with MSVC: Windows does not load it when the program

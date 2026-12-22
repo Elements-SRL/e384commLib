@@ -6,20 +6,7 @@
 #include <vector>
 
 #ifdef _WIN32
-#include <windows.h> /*! Must be included before cfgmgr32.h */
-#include <cfgmgr32.h>
-
-#include <cwctype>
-#include <system_error>
-
-#ifdef _MSC_VER
-#pragma comment(lib, "cfgmgr32.lib")
-#endif
-
-/*! Defined in cfgmgr32.h only for recent Windows SDK targets: same value as the SDK */
-#ifndef CM_GETIDLIST_FILTER_PRESENT
-#define CM_GETIDLIST_FILTER_PRESENT (0x00000100)
-#endif
+#include "libraryloader.h"
 #endif
 
 namespace {
@@ -66,73 +53,11 @@ constexpr const wchar_t * Fx3BootloaderPattern = L"VID_04B4&PID_00F3";  /*!< FX3
 
 constexpr const wchar_t * DllName = L"e384_cyusb.dll";
 
-/*! Any object of this module: its address tells GetModuleHandleExW which module contains e384commLib */
-const int moduleMarker = 0;
-
-/*! Path as UTF-8 text, for the error messages */
-std::string pathToText(const std::filesystem::path &path) {
-    const std::u8string utf8 = path.u8string();
-    return std::string(utf8.begin(), utf8.end());
-}
-
-/*! Text of a Windows error code, e.g. "error 126 (The specified module could not be found.)" */
-std::string windowsErrorText(DWORD errorCode) {
-    return "error " + std::to_string(errorCode) + " ("
-            + std::system_category().message(static_cast <int> (errorCode)) + ")";
-}
-
-/*! Folder of the module that contains this code: the executable when e384commLib is linked
- *  statically (EMCR), e384commlib_labview.dll for the LabVIEW wrapper.
- *  Empty if it cannot be found. */
-std::filesystem::path folderOfThisModule() {
-    HMODULE module = nullptr;
-    const DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
-    if (!GetModuleHandleExW(flags, reinterpret_cast <LPCWSTR> (&moduleMarker), &module)) {
-        return {};
-    }
-
-    /*! GetModuleFileNameW truncates silently: grow the buffer until the whole path fits */
-    std::vector <wchar_t> buffer(MAX_PATH);
-    while (true) {
-        DWORD length = GetModuleFileNameW(module, buffer.data(), static_cast <DWORD> (buffer.size()));
-        if (length == 0) {
-            return {};
-        }
-        if (length < buffer.size()) {
-            return std::filesystem::path(std::wstring(buffer.data(), length)).parent_path();
-        }
-        buffer.resize(buffer.size()*2);
-    }
-}
-
-/*! Loads e384_cyusb.dll: first next to the module of e384commLib, then from System32.
+/*! Loads e384_cyusb.dll: first next to the module of e384commLib, then from the Elements libraries
+ *  folder, then from System32 (see LibraryLoader::defaultFolders and loadFromFolders).
  *  On failure returns nullptr and writes the reason in error. */
 HMODULE openDll(std::string &error) {
-    std::filesystem::path folder = folderOfThisModule();
-
-    if (!folder.empty()) {
-        std::filesystem::path fullPath = folder / DllName;
-        std::error_code existsError;
-        if (std::filesystem::exists(fullPath, existsError)) {
-            /*! LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR: the dependencies of the DLL (MSVC runtime) are
-             *  searched in its folder too, then in System32. Never in the PATH. */
-            HMODULE module = LoadLibraryExW(fullPath.c_str(), nullptr,
-                                            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-            if (module == nullptr) {
-                /*! The file is there but cannot be loaded (wrong architecture, missing dependency...) */
-                error = "cannot load " + pathToText(fullPath) + ": " + windowsErrorText(GetLastError());
-            }
-            return module;
-        }
-    }
-
-    HMODULE module = LoadLibraryExW(DllName, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (module == nullptr) {
-        const DWORD errorCode = GetLastError();
-        error = "e384_cyusb.dll not found in " + (folder.empty() ? std::string("the application folder") : pathToText(folder))
-                + " nor in System32 (" + windowsErrorText(errorCode) + ")";
-    }
-    return module;
+    return LibraryLoader::loadFromFolders(DllName, LibraryLoader::defaultFolders(), error);
 }
 
 /*! Resolves one function. If it is missing, appends its name to missingNames. */
@@ -172,43 +97,6 @@ bool resolveAll(HMODULE module, CyUsbFunctions &table, std::string &error) {
     return true;
 }
 
-/*! Asks Windows for the instance ids of the USB devices currently plugged in.
- *  The answer is a single buffer with all the ids one after the other, each terminated by '\0',
- *  and an extra '\0' at the end, e.g. "USB\VID_3523&PID_00F0\123\0USB\VID_046D...\0\0".
- *  (Same code as usbdevicepresence.cpp in ftdi_utils.) */
-bool readPresentUsbDeviceIds(std::vector <wchar_t> &idBuffer) {
-    const ULONG filter = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
-    const int maxAttempts = 5;
-
-    for (int attempt = 0; attempt < maxAttempts; attempt++) {
-        /*! First ask how big the buffer must be, then fill it */
-        ULONG length = 0;
-        if (CM_Get_Device_ID_List_SizeW(&length, L"USB", filter) != CR_SUCCESS) {
-            return false;
-        }
-
-        idBuffer.assign(length, L'\0');
-        CONFIGRET result = CM_Get_Device_ID_ListW(L"USB", idBuffer.data(), length, filter);
-        if (result == CR_SUCCESS) {
-            return true;
-        }
-
-        /*! CR_BUFFER_SMALL: a device was plugged in between the two calls, try again */
-        if (result != CR_BUFFER_SMALL) {
-            return false;
-        }
-    }
-    return false;
-}
-
-/*! true if the instance id contains the pattern, ignoring the case */
-bool idContains(std::wstring id, const wchar_t *pattern) {
-    for (wchar_t &character : id) {
-        character = towupper(character);
-    }
-    return id.find(pattern) != std::wstring::npos;
-}
-
 #endif // _WIN32
 
 } // namespace
@@ -220,23 +108,7 @@ bool idContains(std::wstring id, const wchar_t *pattern) {
 #ifdef _WIN32
 
 bool CyUsbWrapper::isDevicePresent() {
-    std::vector <wchar_t> idBuffer;
-    if (!readPresentUsbDeviceIds(idBuffer)) {
-        /*! Unknown: better to try loading the DLL than to hide a device */
-        return true;
-    }
-
-    /*! Walk the '\0' separated ids */
-    size_t position = 0;
-    while (position < idBuffer.size() && idBuffer[position] != L'\0') {
-        std::wstring id(&idBuffer[position]); /*!< Copies up to the next '\0' */
-        position += id.size()+1;
-
-        if (idContains(id, ElementsVidPattern) || idContains(id, Fx3BootloaderPattern)) {
-            return true;
-        }
-    }
-    return false;
+    return LibraryLoader::isUsbDevicePresent({ElementsVidPattern, Fx3BootloaderPattern});
 }
 
 bool CyUsbWrapper::load() {
