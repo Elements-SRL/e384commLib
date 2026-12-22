@@ -28,7 +28,7 @@ Expect in future relases a driver only installer to be provided.
 
 ## Dependencies
 The e384commlib requires the following libraries:
-- `ftdi_utils` 1.6.1 or newer for the handling of FTDI based devices [here](https://github.com/Elements-SRL/ftdi_utils/): it loads the FTDI libraries (FTD2XX.dll, MPSSE.dll) at runtime, only when an FTDI device is used. Only the libMPSSE headers are needed to build.
+- `ftdi_utils` 1.10.0 or newer for the handling of FTDI based devices [here](https://github.com/Elements-SRL/ftdi_utils/): it loads the FTDI libraries (FTD2XX.dll, MPSSE.dll) at runtime, only when an FTDI device is used. Only the libMPSSE headers are needed to build.
 - `okFrontPanel.dll` as part of FrontPanel driver for the handling of Opal Kelly based devices: linked with /DELAYLOAD (MSVC) and loaded only when an Opal Kelly device is used [visit opalkelly.com](https://pins.opalkelly.com/downloads?ucacid=1617031807.247011)
 - `e384_cyusb.dll` for the handling of UDB devices (Cypress FX3): loaded at runtime, only when a UDB device is used. It is not needed to build the e384commlib, and the EZ-USB FX3 SDK is not needed either.
 - `toml++` for toml files parsing [here](https://github.com/marzer/tomlplusplus/)
@@ -77,7 +77,13 @@ Changes of the raw data filter with respect to the versions before e384filters:
 - `-DE384COMMLIB_BUILD_TESTS=ON` builds the tests; run them with `ctest --test-dir <build dir> --output-on-failure`. `md_regression` compares the acquisition data path with golden outputs captured with the previous implementation (`tests/golden`).
 - `-DE384COMMLIB_BUILD_BENCHMARKS=ON` builds `bench_filters` (run it from a Release build).
 
-The vendor libraries (FTD2XX.dll, MPSSE.dll, okFrontPanel.dll, e384_cyusb.dll) are searched first in the folder of the module that contains the e384commlib (the executable, or e384commlib_labview.dll for the LabVIEW wrapper), then in System32. The PATH is never used.
+The vendor libraries (FTD2XX.dll, MPSSE.dll, okFrontPanel.dll, e384_cyusb.dll) are searched in this order:
+1. the folder of the module that contains the e384commlib (the executable, or e384commlib_labview.dll for the LabVIEW wrapper);
+2. `<Program Files>\Elements\Libraries`, the folder of the Elements driver installer;
+3. only `okFrontPanel.dll`: `<Program Files>\Opal Kelly\FrontPanelUSB\API\lib\x64`, the folder of the FrontPanel driver installer;
+4. System32 (for the FTDI libraries, the folder of the executable of the process is searched just before it).
+
+The first copy found is used: a copy that is found but cannot be loaded is reported as an error, the next folders are not tried. The PATH is never used.
 
 ## Environment variables
 The CMake project finds the dependencies through these environment variables:
@@ -112,10 +118,10 @@ The LabVIEW wrapper `e384commlib_labview.dll` exposes the e384commlib as C funct
 
 Elements provides these libraries together with the devices: contact Elements support if you do not have them.
 
-Put them **in the same folder as `e384commlib_labview.dll`**. System32 is also searched (the FTDI driver usually installs `FTD2XX.dll` there).
+Put them **in `<Program Files>\Elements\Libraries`** (shared by all the programs that use the e384commlib) **or in the same folder as `e384commlib_labview.dll`**, which has the precedence. Two libraries are usually already found without copies: `FTD2XX.dll`, installed in System32 by the FTDI driver, and `okFrontPanel.dll`, in the folder of the FrontPanel driver installer.
 The PATH is not used: a library that is only in a folder listed in the PATH is not found.
 
-When you build a LabVIEW application (Application Builder), add the vendor libraries to the build and give them the same destination folder as `e384commlib_labview.dll` (by default the `data` folder).
+When you build a LabVIEW application (Application Builder), either install the vendor libraries in `<Program Files>\Elements\Libraries` on the target PC, or add them to the build and give them the same destination folder as `e384commlib_labview.dll` (by default the `data` folder).
 
 `e384commlib_labview.dll` is loaded by LabVIEW even if the vendor libraries are missing. In this case the devices of that family are not listed by `detectDevices`, and `connectDevice` returns one of the error codes below.
 
@@ -137,7 +143,7 @@ Recommended sequence:
 ## Troubleshooting
 | `details` contains | Cause | Fix |
 |---|---|---|
-| `not found in <folder> nor in System32`, or `cannot load FTD2XX.dll` / `cannot load MPSSE.dll` without a folder | The library is missing | Copy it next to `e384commlib_labview.dll` |
+| `not found in <folders>` | The library is missing | Copy it to one of the listed folders |
 | `cannot load <full path>: error 126` | The library is there, but a library it needs is missing | Install the Visual C++ Redistributable 2015-2022 x64 |
 | `does not export`, `has version` or `has API version` | The library is too old or does not match this release | Use the library provided by Elements for this release |
 
