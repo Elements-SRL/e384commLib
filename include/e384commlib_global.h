@@ -443,6 +443,17 @@ typedef enum UnitPfx {
     UnitPfxNum              /*!< Invalid item used only for loop purposes. */
 } UnitPfx_t;
 
+/*! \enum UsbSpeed_t
+ * \brief Enumerates the USB speeds a device can be connected at.
+ */
+typedef enum UsbSpeed {
+    UsbSpeedUnknown = 0,    /*!< Speed not available. */
+    UsbSpeedFull    = 1,    /*!< USB 1.1 Full Speed, 12 Mb/s. */
+    UsbSpeedHigh    = 2,    /*!< USB 2.0 High Speed, 480 Mb/s. */
+    UsbSpeedSuper   = 3,    /*!< USB 3 SuperSpeed, 5 Gb/s or more. */
+    UsbSpeedsNum            /*!< Invalid item used only for loop purposes. */
+} UsbSpeed_t;
+
 #ifndef E384COMMLIB_LABVIEW_WRAPPER
 /*! Momentarily close namespace because it gets open in e4dccommlib_global_addendum.h */
 }  // namespace e384CommLib

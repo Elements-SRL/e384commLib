@@ -180,7 +180,7 @@ ErrorCodes_t listAllDevices(
 }
 
 /*! The three functions below do not need a connected device: they can be called after detectDevices
- *  to tell the user why a plugged in device is not listed */
+ *  to tell the user why a plugged in device is not listed (getUsbSpeedStatus, further below, does not need it either) */
 
 ErrorCodes_t getFtdiDriverStatus(
         LStrHandle * detailsOut) {
@@ -205,6 +205,23 @@ ErrorCodes_t getOkDriverStatus(
 
     std::string details;
     ErrorCodes_t ret = MessageDispatcher::getOkDriverStatus(details);
+    string2Output(details, detailsOut);
+    return ret;
+}
+
+/*! Called before connectDevice: opens the device for a moment, so not on the connected device */
+ErrorCodes_t getUsbSpeedStatus(
+        LStrHandle deviceIdIn,
+        uint16_t &speedOut,
+        LStrHandle * detailsOut) {
+
+    std::string deviceId;
+    input2String(deviceIdIn, deviceId);
+
+    UsbSpeed_t speed = UsbSpeedUnknown;
+    std::string details;
+    ErrorCodes_t ret = MessageDispatcher::getUsbSpeedStatus(deviceId, speed, details);
+    speedOut = static_cast <uint16_t> (speed);
     string2Output(details, detailsOut);
     return ret;
 }

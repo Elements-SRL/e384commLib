@@ -122,6 +122,22 @@ ErrorCodes_t MessageDispatcher::getOkDriverStatus(std::string &details) {
     return EmcrOpalKellyDevice::getDriverStatus(details);
 }
 
+ErrorCodes_t MessageDispatcher::getUsbSpeedStatus(std::string deviceId, UsbSpeed_t &speed, std::string &details) {
+    speed = UsbSpeedUnknown;
+    details.clear();
+
+    if (EmcrOpalKellyDevice::isDeviceRecognized(deviceId) == Success) {
+        return EmcrOpalKellyDevice::getUsbSpeedStatus(deviceId, speed, details);
+    }
+
+    /*! The speed check is available only for Opal Kelly devices */
+    if (EmcrUdbDevice::isDeviceRecognized(deviceId) == Success ||
+            EmcrFtdiDevice::isDeviceRecognized(deviceId) == Success) {
+        return ErrorFeatureNotImplemented;
+    }
+    return ErrorDeviceTypeNotRecognized;
+}
+
 ErrorCodes_t MessageDispatcher::listAllDevices(
     std::vector <std::string> &deviceIds) {
 
