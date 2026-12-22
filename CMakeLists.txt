@@ -150,6 +150,7 @@ set(LIB_SOURCES
     src/model/channelmodel.cpp
     src/calibration/tomlcalibrationmanager.cpp
     src/calibration/csvcalibrationmanager.cpp
+    src/peripherals/okinfo.cpp
     src/peripherals/okprogrammer.cpp
     src/peripherals/udbprogrammer.cpp
     src/peripherals/udbutils.cpp

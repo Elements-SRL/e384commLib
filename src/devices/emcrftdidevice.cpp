@@ -94,8 +94,8 @@ ErrorCodes_t EmcrFtdiDevice::getDeviceInfo(std::string deviceId, unsigned int &d
     deviceVersion = tuple.version;
     deviceSubVersion = tuple.subversion;
     fwMajor = tuple.fwVersion;
-    fwMinor = 0;
-    fwPatch = 0;
+    fwMinor = tuple.fwMinor; /*!< 0 for the devices with the legacy info, which stores only the major */
+    fwPatch = tuple.fwPatch;
 
     return Success;
 }
@@ -356,9 +356,14 @@ DeviceTuple_t EmcrFtdiDevice::getDeviceTuple(std::string deviceId) {
     switch (ftdiEepromId) {
     case FtdiEepromId56:
         tuple = FtdiEeprom56(deviceId).getDeviceTuple();
+        if (tuple.source == DeviceTupleSourceNone) {
+            /*! Nothing could be read (device busy, FTDI library missing, ...): not cached, the next call retries */
+            return tuple;
+        }
         break;
 
     case FtdiEepromIdDemo:
+        /*! Fixed values */
         tuple = FtdiEepromDemo(deviceId).getDeviceTuple();
         break;
     }
