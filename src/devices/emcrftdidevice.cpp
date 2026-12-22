@@ -94,8 +94,8 @@ ErrorCodes_t EmcrFtdiDevice::getDeviceInfo(std::string deviceId, unsigned int &d
     deviceVersion = tuple.version;
     deviceSubVersion = tuple.subversion;
     fwMajor = tuple.fwVersion;
-    fwMinor = 0;
-    fwPatch = 0;
+    fwMinor = tuple.fwMinor; /*!< 0 for the devices with the legacy info, which stores only the major */
+    fwPatch = tuple.fwPatch;
 
     return Success;
 }
