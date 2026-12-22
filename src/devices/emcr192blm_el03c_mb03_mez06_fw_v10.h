@@ -6,6 +6,9 @@
 class Emcr192Blm_EL03c_Mb03_Mez06_fw_v10 : public Emcr192Blm_EL03c_Mb03_Mez06_fw_v09 {
 public:
     Emcr192Blm_EL03c_Mb03_Mez06_fw_v10(std::string di);
+
+protected:
+    ErrorCodes_t initializeHW();
 };
 
 #endif // EMCR192BLM_EL_3C_MB_3_MEZ_6_FW_V1__H
